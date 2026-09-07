@@ -973,21 +973,13 @@ engines = data["engines"]
 if data.get("schema_version") != 1 or data.get("total_engines") != len(engines):
     raise SystemExit("invalid fault-tolerance status schema")
 states = ",".join(f"{item['id']}={item['status']}" for item in engines)
-reported_request_ids = {item.get("last_ft_request_id") for item in engines}
-if request_id and reported_request_ids != {request_id}:
-    print(f"pending_request_id={','.join(str(value) for value in reported_request_ids)};states={states}")
+reported_request_id = data.get("last_ft_request_id")
+if request_id and reported_request_id != request_id:
+    print(f"pending_request_id={reported_request_id};states={states}")
     raise SystemExit(0)
-errors = sorted(
-    {
-        item["ft_error"]
-        for item in engines
-        if request_id
-        and item.get("last_ft_request_id") == request_id
-        and item.get("ft_error")
-    }
-)
-if errors:
-    print(f"error\t{','.join(errors)};states={states}")
+error = data.get("ft_error") if request_id else None
+if error:
+    print(f"error\t{error};states={states}")
 else:
     print(states)
 PY
@@ -1122,12 +1114,8 @@ engines = data["engines"]
 if data.get("schema_version") != 1 or data.get("total_engines") != len(engines):
     raise SystemExit("invalid fault-tolerance status schema")
 states = ",".join(f"{item['id']}={item['status']}" for item in engines)
-reports = {
-    (item.get("last_ft_request_id"), item.get("ft_error")) for item in engines
-}
-if len(reports) != 1:
-    raise SystemExit("fault-tolerance error is not aggregated across all engines")
-reported_request_id, error = reports.pop()
+reported_request_id = data.get("last_ft_request_id")
+error = data.get("ft_error")
 print(f"request_id={reported_request_id},ft_error={error},states={states}")
 PY
 )"

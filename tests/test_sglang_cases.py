@@ -33,8 +33,11 @@ class SGLangCaseContractTests(unittest.TestCase):
             REPO_ROOT / "skills" / "test-service" / "scripts" / "sglang_ft_ops.sh"
         ).read_text(encoding="utf-8")
 
-        self.assertIn('item.get("last_ft_request_id")', helper)
-        self.assertIn("reported_request_ids != {request_id}", helper)
+        self.assertIn('reported_request_id = data.get("last_ft_request_id")', helper)
+        self.assertIn("reported_request_id != request_id", helper)
+        self.assertIn('error = data.get("ft_error")', helper)
+        self.assertNotIn('item.get("last_ft_request_id")', helper)
+        self.assertNotIn('item.get("ft_error")', helper)
 
     def test_ft_launchers_use_bounded_validation_timeouts(self):
         helper = (
