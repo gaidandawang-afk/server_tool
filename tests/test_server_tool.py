@@ -25,6 +25,11 @@ class ServerToolTests(unittest.TestCase):
             "SGLANG_FT_PRECISION_ORACLE_FAMILY",
             "SGLANG_FT_RELIABLE_ORACLE_ID",
             "SGLANG_FT_OVERLAP_SCHEDULE",
+            "SGLANG_FT_CONTROL_PHASE_TIMEOUT_SEC",
+            "SGLANG_FT_CONTROL_WAIT_TIMEOUT_SEC",
+            "SGLANG_FT_PAUSE_TIMEOUT_SEC",
+            "SGLANG_FT_ELASTIC_EP_SCALE_TIMEOUT_SEC",
+            "SGLANG_FT_ELASTIC_EP_WAIT_TIMEOUT_SEC",
         ):
             with self.subTest(key=key):
                 self.assertIn(key, server_tool.RUNTIME_PROFILE_KEYS)
