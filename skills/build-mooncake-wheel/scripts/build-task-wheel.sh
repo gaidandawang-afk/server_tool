@@ -76,7 +76,8 @@ readonly output_root="$(realpath "$SERVER_TOOL_OUTPUT_ROOT")"
 readonly dependency_source_root="$(realpath "$dependency_source")"
 readonly dependency_prefix_root="$(realpath "$dependency_prefix")"
 readonly cuda_root_abs="$(realpath "$cuda_root")"
-readonly python_bin_abs="$(realpath "$python_bin")"
+# Resolving a venv's Python symlink would select the system interpreter.
+readonly python_bin_abs="$(realpath -s "$python_bin")"
 
 readonly source_root="$work_root/source"
 readonly build_root="$work_root/cmake"
@@ -131,7 +132,7 @@ git -C "$project_root" archive --format=tar "$source_commit" | tar -xf - -C "$so
 cp -a "$dependency_source_root/pybind11" "$source_root/extern/"
 cp -a "$dependency_source_root/yalantinglibs" "$source_root/extern/"
 
-export PATH="$cuda_root_abs/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH="$(dirname "$python_bin_abs"):$cuda_root_abs/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 export CUDA_HOME="$cuda_root_abs"
 export CUDA_PATH="$cuda_root_abs"
 export CUDAHOSTCXX=/usr/bin/g++
