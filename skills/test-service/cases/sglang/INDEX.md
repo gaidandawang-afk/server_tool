@@ -7,8 +7,10 @@ totaling 210/210 assertions. This does not cover the full suite or repeated stab
 See [the exact validation record](VALIDATION-2026-09-08-NIGHTLY-PR-READY.md).
 
 This is the server_tool-owned index for the four-GPU DP-only FT regression set. The active
-contracts target `codex/ft-vllm-api-refactor` and the architecture defined by
+contracts target `codex/ft-vllm-api-pr-ready` and the architecture defined by
 `SELF_PAUSE_WHOLE_DP_FT.md`. They must be validated against the exact selected source HEAD.
+The current contracts use `/v1/fault_tolerance/status` and `/v1/fault_tolerance/apply`.
+The original unversioned cases remain on server_tool branch `codex/test/ft-vllm-api-refactor`.
 
 **Exact target validation:** SGLang `7375c482ba`, 2026-08-25, GPU 4,5,6,7. Fifteen of the
 sixteen active contracts passed their latest bounded cold run, totaling 517/517 passing
