@@ -1,5 +1,11 @@
 # SGLang self-pause and whole-DP FT case index
 
+**Versioned API validation (2026-09-08):** SGLang `60a8a34d51` uses
+`/v1/fault_tolerance/status` and `/v1/fault_tolerance/apply`. All 16 contracts passed,
+19 cold runs and 815/815 assertions, including both overlap modes, three continuous
+scale-down repetitions and decode CUDA Graph rejoin. Old routes return 404.
+See [the v1 validation record](VALIDATION-2026-09-08-V1-API.md).
+
 **Nightly PR-ready core validation (2026-09-08):** SGLang `ff3eb4e991`, unchanged Mooncake
 `d727290c` rebuilt for Torch 2.13, DeepSeek-V2-Lite r64, GPU 1,2,3,5. Exception retry,
 kill/scale-down, native rejoin, and decode CUDA Graph rejoin each passed one cold run,
