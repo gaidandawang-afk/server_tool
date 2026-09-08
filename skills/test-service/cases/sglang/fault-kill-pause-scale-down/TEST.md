@@ -1,6 +1,7 @@
 # Kill, self-pause, and whole-DP scale-down
 
-Validate `codex/ft-vllm-api-refactor` with the kernel and Mooncake roots selected by the
+Validate `codex/ft-vllm-api-refactor` or its rebased PR branch
+`codex/ft-vllm-api-pr-ready` with the kernel and Mooncake roots selected by the
 task profile. Run cold twice for stability
 campaigns; one cold run is sufficient for a branch-usability validation round.
 
