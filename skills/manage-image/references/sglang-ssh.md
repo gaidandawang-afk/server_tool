@@ -38,3 +38,7 @@ skills/manage-image/scripts/deploy.sh \
 
 Verify container status, SSH authentication policy, host-key fingerprint, SGLang version,
 GPU visibility, `CUDA_VISIBLE_DEVICES`, `/data1`, `/data2` and `/workspace`.
+
+The SSH session must preserve the image's `PATH`. Nightly images install their
+Python environment under `/opt/sglang`; verify `command -v python3` and the Torch
+import through external SSH, not only through `docker exec`.

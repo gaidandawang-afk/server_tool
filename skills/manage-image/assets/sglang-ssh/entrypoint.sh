@@ -15,7 +15,7 @@ if [[ ! "${gpu_list}" =~ ^[0-9]+(,[0-9]+)*$ ]]; then
   exit 1
 fi
 
-printf 'SetEnv CUDA_VISIBLE_DEVICES=%s\n' "${gpu_list}" \
+printf 'SetEnv CUDA_VISIBLE_DEVICES=%s PATH=%s\n' "${gpu_list}" "${PATH}" \
   > /etc/ssh/sshd_config.d/98-server-tool-runtime.conf
 
 install -d -m 0700 /root/.ssh
