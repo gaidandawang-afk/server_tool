@@ -48,7 +48,7 @@ sg_launch_dp4_mooncake_noft "$port" "$log_path"
 server_pgid="$ST_LAST_PGID"
 st_wait_http_ready "$port" 180
 st_assert_process_count "$server_pgid" "sglang::scheduler" 4 schedulers_initial
-st_http_json GET "http://127.0.0.1:${port}/fault_tolerance/status" \
+st_http_json GET "http://127.0.0.1:${port}/v1/fault_tolerance/status" \
   "" "$run_dir/ft-status-disabled.json" 503 ft_status_disabled 30
 st_http_json POST "http://127.0.0.1:${port}/generate" \
   "$post_request" "$run_dir/baseline-inference.json" 200 \

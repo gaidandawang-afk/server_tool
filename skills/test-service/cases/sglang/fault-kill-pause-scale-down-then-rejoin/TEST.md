@@ -1,6 +1,6 @@
 # Whole-DP scale-down and complete node-group rejoin
 
-Applicable source branch: SGLang `codex/ft-vllm-api-refactor` or its rebased PR branch
+Applicable source branch: SGLang `codex/ft-vllm-api-pr-ready` or its rebased PR branch
 `codex/ft-vllm-api-pr-ready` at
 clean local HEAD with the Mooncake branch and wheel selected by the profile.
 
@@ -49,7 +49,7 @@ but each variant requires its own run name and artifact directory.
    execute one post-recovery forward.
 6. After native join lets the replacement Scheduler become ready and the DPC reports
    ProcessUp, the existing FT observation chain must automatically restore the expected mask
-   and route. Reach four `healthy` ranks without calling `/fault_tolerance/apply`.
+   and route. Reach four `healthy` ranks without calling `/v1/fault_tolerance/apply`.
 7. Generate on DP3 and DP0, validate registered output, stop all four owned process groups,
    and leave the source checkout clean.
 

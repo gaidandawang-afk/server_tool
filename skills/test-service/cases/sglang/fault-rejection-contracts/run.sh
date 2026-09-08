@@ -57,6 +57,11 @@ sg_launch_dp4_ft pause "$port" "$log_path" 1 "$trigger_file" "$done_file"
 server_pgid="$ST_LAST_PGID"
 
 st_wait_http_ready "$port" 180
+st_http_json GET "http://127.0.0.1:${port}/fault_tolerance/status" "" \
+  "$run_dir/legacy-status-response.json" 404 legacy_status_removed 60
+st_http_json POST "http://127.0.0.1:${port}/fault_tolerance/apply" \
+  "$run_dir/recover-request.json" "$run_dir/legacy-apply-response.json" \
+  404 legacy_apply_removed 60
 sg_wait_ft_status "$port" "$run_dir/status-initial.json" \
   "0=healthy,1=healthy,2=healthy,3=healthy" 120 status_initial
 st_assert_process_count "$server_pgid" "sglang::scheduler" 4 schedulers_initial
@@ -66,7 +71,7 @@ sg_assert_known_output_ids \
   "$run_dir/baseline-dp0.json" "$(sg_precision_oracle_id 0)" \
   "$run_dir/baseline-dp0-precision.json"
 
-st_http_json POST "http://127.0.0.1:${port}/fault_tolerance/apply" \
+st_http_json POST "http://127.0.0.1:${port}/v1/fault_tolerance/apply" \
   "$run_dir/scale-down-no-fault-request.json" \
   "$run_dir/scale-down-no-fault-response.json" 202 \
   scale_down_no_fault_accepted 60
@@ -77,7 +82,7 @@ sg_wait_ft_error "$port" "$run_dir/status-after-no-fault-rejection.json" \
   scale-down-no-fault scale_down_requires_unresolved_expected_dp_fault \
   "0=healthy,1=healthy,2=healthy,3=healthy" 30 \
   scale_down_requires_unresolved_expected_dp_fault_reason
-st_http_json POST "http://127.0.0.1:${port}/fault_tolerance/apply" \
+st_http_json POST "http://127.0.0.1:${port}/v1/fault_tolerance/apply" \
   "$run_dir/recover-request.json" "$run_dir/recover-before-disabled-response.json" \
   400 recover_before_disabled 60
 sg_assert_ft_failure_message \
@@ -98,7 +103,7 @@ st_http_json POST "http://127.0.0.1:${port}/generate" \
   "$run_dir/request-dp0.json" "$run_dir/admission-closed.json" 503 \
   admission_blocks_generate 60
 
-st_http_json POST "http://127.0.0.1:${port}/fault_tolerance/apply" \
+st_http_json POST "http://127.0.0.1:${port}/v1/fault_tolerance/apply" \
   "$run_dir/scale-down-empty-request.json" "$run_dir/scale-down-empty-response.json" \
   202 scale_down_empty_accepted 60
 sg_assert_ft_accepted_response \
@@ -109,13 +114,13 @@ sg_wait_ft_error "$port" "$run_dir/status-after-empty-rejection.json" \
   "0=unhealthy,1=unhealthy,2=unhealthy,3=unhealthy" 30 \
   scale_down_empty_reason
 
-st_http_json POST "http://127.0.0.1:${port}/fault_tolerance/apply" \
+st_http_json POST "http://127.0.0.1:${port}/v1/fault_tolerance/apply" \
   "$run_dir/scale-down-request.json" "$run_dir/scale-down-response.json" \
   202 scale_down_accepted 60
 sg_assert_ft_accepted_response \
   "$run_dir/scale-down-response.json" scale-down-valid \
   scale_down_accepted_response
-st_http_json POST "http://127.0.0.1:${port}/fault_tolerance/apply" \
+st_http_json POST "http://127.0.0.1:${port}/v1/fault_tolerance/apply" \
   "$run_dir/busy-retry-request.json" "$run_dir/busy-retry-response.json" \
   409 concurrent_operation_rejected 60
 sg_assert_ft_failure_message \
@@ -128,7 +133,7 @@ sg_wait_ft_status "$port" "$run_dir/status-scaled-down.json" \
 st_assert_process_count "$server_pgid" "sglang::scheduler" 3 \
   whole_dp1_shutdown_process_count
 
-st_http_json POST "http://127.0.0.1:${port}/fault_tolerance/apply" \
+st_http_json POST "http://127.0.0.1:${port}/v1/fault_tolerance/apply" \
   "$run_dir/recover-request.json" "$run_dir/recover-before-rejoin-response.json" \
   400 recover_before_rejoin 60
 sg_assert_ft_failure_message \

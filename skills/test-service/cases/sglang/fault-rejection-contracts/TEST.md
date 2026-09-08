@@ -1,6 +1,6 @@
 # Reject invalid fault-tolerance operations
 
-Validate `codex/ft-vllm-api-refactor` with one bounded cold run for branch usability.
+Validate `codex/ft-vllm-api-pr-ready` with one bounded cold run for branch usability.
 Every selected source HEAD requires fresh validation.
 
 ## Topology
@@ -12,7 +12,8 @@ Every selected source HEAD requires fresh validation.
 ## Ordered phases and barriers
 
 1. Verify dependency identities, reach four healthy schedulers, and complete a registered DP0
-   baseline.
+   baseline. Require the old unversioned status and apply URLs to return HTTP 404;
+   use `/v1/fault_tolerance/status` and `/v1/fault_tolerance/apply` for all FT operations.
 2. While healthy, submit `scale_down([1])`. Require HTTP 202 acceptance followed by the
    aggregate status error `scale_down_requires_unresolved_expected_dp_fault`, correlated by
    request ID on all engines. Require the removed `recover` instruction to return synchronous

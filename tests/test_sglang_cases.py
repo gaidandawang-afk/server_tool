@@ -223,7 +223,7 @@ class SGLangCaseContractTests(unittest.TestCase):
             "sg_apply_",
             "sg_issue_generate_fault_trigger",
             "st_stop_owned_pgid",
-            "/fault_tolerance/apply",
+            "/v1/fault_tolerance/apply",
         )
         for run_path in sorted(CASE_ROOT.glob("*/run.sh")):
             with self.subTest(case=run_path.parent.name):
@@ -252,7 +252,7 @@ class SGLangCaseContractTests(unittest.TestCase):
                 self.assertTrue((case_root / "run.sh").is_file())
                 test_text = (case_root / "TEST.md").read_text(encoding="utf-8")
                 run_text = (case_root / "run.sh").read_text(encoding="utf-8")
-                self.assertIn("codex/ft-vllm-api-refactor", test_text)
+                self.assertIn("codex/ft-vllm-api-pr-ready", test_text)
                 self.assertIn("assertions", test_text)
                 self.assertNotRegex(run_text, r"REMOTE_AGENT|remote-agent")
 

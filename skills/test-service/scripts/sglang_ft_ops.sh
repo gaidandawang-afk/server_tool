@@ -963,7 +963,7 @@ sg_wait_ft_status() {
   local sg_actual=""
   while (( SECONDS < sg_end )); do
     if curl -fsS --connect-timeout 2 --max-time 5 \
-      "http://127.0.0.1:${sg_port}/fault_tolerance/status" -o "$sg_output"; then
+      "http://127.0.0.1:${sg_port}/v1/fault_tolerance/status" -o "$sg_output"; then
       sg_actual="$(python3 - "$sg_output" "$sg_request_id" <<'PY'
 import json
 import sys
@@ -1014,7 +1014,7 @@ PY
 )"
   sg_code="$?"
   set -e
-  local sg_expected="message=Request accepted; poll /fault_tolerance/status for updates.,request_id=${sg_request_id}"
+  local sg_expected="message=Request accepted; poll /v1/fault_tolerance/status for updates.,request_id=${sg_request_id}"
   if [[ "$sg_code" -eq 0 && "$sg_actual" == "$sg_expected" ]]; then
     st_assert "$sg_label" true "$sg_expected" "$sg_actual"
   else
@@ -1102,7 +1102,7 @@ sg_wait_ft_error() {
   local sg_actual=""
   while (( SECONDS < sg_end )); do
     if curl -fsS --connect-timeout 2 --max-time 5 \
-      "http://127.0.0.1:${sg_port}/fault_tolerance/status" -o "$sg_output"; then
+      "http://127.0.0.1:${sg_port}/v1/fault_tolerance/status" -o "$sg_output"; then
       set +e
       sg_actual="$(python3 - "$sg_output" "$sg_request_id" <<'PY'
 import json
@@ -1176,7 +1176,7 @@ with open(sys.argv[1], "w", encoding="utf-8") as handle:
 print(request_id)
 PY
 )"
-  st_http_json POST "http://127.0.0.1:${sg_port}/fault_tolerance/apply" \
+  st_http_json POST "http://127.0.0.1:${sg_port}/v1/fault_tolerance/apply" \
     "$sg_request" "$sg_response" 202 "${sg_label}_accepted" 60
   sg_assert_ft_accepted_response "$sg_response" "$sg_request_id" \
     "${sg_label}_accepted_response"
@@ -1213,7 +1213,7 @@ with open(sys.argv[1], "w", encoding="utf-8") as handle:
 print(request_id)
 PY
 )"
-  st_http_json POST "http://127.0.0.1:${sg_port}/fault_tolerance/apply" \
+  st_http_json POST "http://127.0.0.1:${sg_port}/v1/fault_tolerance/apply" \
     "$sg_request" "$sg_response" 202 "${sg_label}_accepted" 60
   sg_assert_ft_accepted_response "$sg_response" "$sg_request_id" \
     "${sg_label}_accepted_response"

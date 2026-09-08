@@ -1,6 +1,6 @@
 # Decode-only CUDA Graph in-flight kill, scale-down, and rejoin
 
-Applicable source branch: SGLang `codex/ft-vllm-api-refactor` or its rebased PR branch
+Applicable source branch: SGLang `codex/ft-vllm-api-pr-ready` or its rebased PR branch
 `codex/ft-vllm-api-pr-ready` at clean
 local HEAD with the Mooncake branch and wheel selected by the profile. The
 Mooncake source must include the deferred-recovery CUDA Graph compatibility
