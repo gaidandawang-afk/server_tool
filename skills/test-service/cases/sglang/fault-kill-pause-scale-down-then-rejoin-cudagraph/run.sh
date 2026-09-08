@@ -121,7 +121,7 @@ done
 sg_wait_ft_status "$base_port" "$run_dir/status-initial.json" \
   "0=healthy,1=healthy,2=healthy,3=healthy" 120 status_initial
 sg_assert_log_contains "${node_logs[0]}" \
-  "ep_dispatch_algorithm='${dispatch_algorithm}'" launch_dispatch_algorithm
+  "ep_dispatch_algorithm(=|': )'${dispatch_algorithm}'" launch_dispatch_algorithm
 for node in 0 1 2 3; do
   st_assert_process_count "${node_pgids[$node]}" "sglang::scheduler" 1 \
     "node${node}_scheduler_initial"
