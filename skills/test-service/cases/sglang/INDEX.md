@@ -1,5 +1,11 @@
 # SGLang self-pause and whole-DP FT case index
 
+**Nightly PR-ready core validation (2026-09-08):** SGLang `ff3eb4e991`, unchanged Mooncake
+`d727290c` rebuilt for Torch 2.13, DeepSeek-V2-Lite r64, GPU 1,2,3,5. Exception retry,
+kill/scale-down, native rejoin, and decode CUDA Graph rejoin each passed one cold run,
+totaling 210/210 assertions. This does not cover the full suite or repeated stability.
+See [the exact validation record](VALIDATION-2026-09-08-NIGHTLY-PR-READY.md).
+
 This is the server_tool-owned index for the four-GPU DP-only FT regression set. The active
 contracts target `codex/ft-vllm-api-refactor` and the architecture defined by
 `SELF_PAUSE_WHOLE_DP_FT.md`. They must be validated against the exact selected source HEAD.
