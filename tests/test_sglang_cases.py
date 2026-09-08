@@ -531,7 +531,8 @@ test "$(cat {counter_path!r})" = 2
         self.assertNotIn("=paused", case)
         self.assertIn("0=unhealthy,1=dead,2=unhealthy,3=unhealthy", case)
         self.assertIn("redundant_experts_capacity", case)
-        self.assertIn(">= 384", case)
+        self.assertIn("3 * logical_experts", case)
+        self.assertIn(">= required_redundancy", case)
 
     def test_idle_scale_down_uses_process_loss_without_survivor_forward(self):
         case = (

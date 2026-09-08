@@ -42,11 +42,20 @@ trap cleanup EXIT
 
 mkdir -p "$run_dir"
 sg_prepare_dp4_runtime
-if (( SGLANG_FT_EP_NUM_REDUNDANT_EXPERTS >= 384 )); then
-  st_assert redundant_experts_capacity true ">=384" \
+logical_experts="$(python3 - "$MODEL_PATH/config.json" <<'PY'
+import json
+import sys
+with open(sys.argv[1]) as source:
+    config = json.load(source)
+print(config.get("n_routed_experts") or config["num_experts"])
+PY
+)"
+required_redundancy=$(( 3 * logical_experts ))
+if (( SGLANG_FT_EP_NUM_REDUNDANT_EXPERTS >= required_redundancy )); then
+  st_assert redundant_experts_capacity true ">=${required_redundancy}" \
     "$SGLANG_FT_EP_NUM_REDUNDANT_EXPERTS"
 else
-  st_assert redundant_experts_capacity false ">=384" \
+  st_assert redundant_experts_capacity false ">=${required_redundancy}" \
     "$SGLANG_FT_EP_NUM_REDUNDANT_EXPERTS"
 fi
 sg_write_rank_request "$request_dp0" 0 10
