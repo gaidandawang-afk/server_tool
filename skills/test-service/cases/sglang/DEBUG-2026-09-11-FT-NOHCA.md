@@ -20,9 +20,13 @@ The original two failures remain failures unless their original contract is reru
    successful peer-liveness probes. Missing collective participation, not a
    failed transport to a surviving peer, explains this execution.
 
-The second finding requires a coordinated scheduler boundary for FT commands.
-Increasing the timeout or adding another CPU barrier cannot resolve the observed
-cycle. No production fix has been applied or claimed. The historical successful
+The second finding establishes the downstream wait cycle, not why self-pause
+was missed upstream. The earlier recommendation that a coordinated command
+boundary was required was premature. Investigate local PG/EP membership
+observation and self-pause first; no rank fault broadcast, centralized pause,
+or ready-to-pause consensus is being introduced. Increasing the timeout or
+adding another CPU barrier cannot resolve the observed cycle by itself.
+No production fix has been applied or claimed. The historical successful
 code has the same control-flow structure; this evidence establishes a timing
 race, not a regression uniquely introduced by the selected branch.
 
@@ -192,10 +196,10 @@ The application is sending no more participants to either missing side.
 
 The case's admission-closed/healthy-survivor state is allowed by its contract and
 the API accepts the operation. Weakening that assertion or requiring a lucky
-message-arrival order would hide the control-plane issue. A future fix should
-make all affected schedulers take the control command at the same agreed MLP
-boundary, then rerun the original graph contract with bounded cold repetitions
-and the original Mooncake wheel. All deterministic-output assertions must remain.
+message-arrival order would hide the issue. The next investigation must explain
+why membership loss did not trigger self-pause before this command arrived.
+Any eventual fix needs bounded cold repetitions and the original Mooncake wheel.
+All deterministic-output assertions must remain.
 
 `graph-pg-r6` finished FAIL with 42/44 assertions at 17:05:08 UTC. Its complete
 artifacts were fetched to `work/ft-nohca-scale-debug/artifacts/graph-pg-r6/output`.
@@ -208,6 +212,68 @@ The original SGLang checkout remains clean on `codex/dev/ft-nohca` at
 `898e5d677c5aa7a6ebf9071cc1cae35ecb4eb10f`. Diagnostic worktrees and artifacts
 are retained. No full-suite PASS, repaired product behavior, or resolved
 post-rejoin precision path is claimed by this investigation.
+
+## Upstream self-pause investigation: graph-membership-r7
+
+SGLang diagnostic commit `1d0534774b7b33cbb3a46a5145baedc568810754`
+adds a 250-ms membership sample after the existing MLP collective/D2H wait.
+It logs PG device/CPU and EP current/last masks and global token counts when
+the sampled value changes. These additional small tensor reads can perturb
+timing; no pause behavior or timeout was changed. Python compilation and
+`git diff --check` passed before committing and syncing the exact source.
+The Mooncake diagnostic wheel remains `c9bbcf615a22f3118e78cf3b0b086a5fb96842ec`.
+
+At 18:45:34 UTC, all three survivors returned from MLP iteration 4876 after
+PG auto-reconciliation. Each logged the same values:
+
+| State | DP0 / DP1 / DP2 |
+| --- | --- |
+| PG GPU mask | `[1,1,1,0]` |
+| PG CPU mask | `[1,1,1,0]` |
+| EP current mask | `[1,1,1,1]` |
+| EP last mask | `[1,1,1,1]` |
+| Global token counts | `[0,0,0,0]` |
+
+Thus the missing self-pause in this execution is not a rank failing to learn
+PG membership. All survivors learned it, but the EP mask consumed by the
+pause guard stayed unchanged. `MLPSyncBatchInfo.all_gather` masks inactive
+PG metadata to idle and returns normally. The pause guard exists only after
+`ModelRunner._forward_raw` and checks EP last/current membership loss.
+An idle scheduler runs no model forward, so this guard is not reached.
+The fast EP path updates its separate mask from EP kernel timeouts; unlike
+the fallback path, it does not copy PG membership into EP during dispatch.
+
+At 18:46:03 UTC, DP0/DP1 still received scale-down with `paused=False` after
+MLP 47336 and entered the EPLB CPU barrier. DP2 entered MLP 47337 all-gather.
+Native logs again show healthy-peer probes and the two sides of the wait cycle.
+The causal sequence is now narrower: PG learns loss -> normal idle return
+without local pause -> more MLP rounds -> command arrival splits participation.
+This supports investigating a local membership-loss pause at MLP completion;
+it does not establish that any proposed fix handles already-in-flight peers.
+
+The case also has an independent coverage gap. Its stream completed all 64
+tokens with `finish_reason=length`, `[DONE]`, HTTP 200 and e2e latency 0.772 s.
+Before PG failure detection, sampled global tokens were already all zero.
+`sg_wait_stream_decode_rank` polls once per second and only proves that a
+decode token appeared previously; it does not reject an already completed
+stream. The process-stop helper sends TERM after this gate. Therefore this
+sample exercises an idle fault, not proven in-flight EP interruption.
+This test gap does not excuse the product's idle membership-loss pause gap.
+No forward-completion process-exit explanation is needed for the survivor hang.
+
+The failure is timing-dependent at command arrival; the demonstrated local
+pause coverage gap is a concrete code path, not unexplained Mooncake noise.
+A collective timeout could bound a wait, but must return control/error in a
+way the scheduler can consume. Current PG liveness probes return `dead=0`
+for the missing healthy participants and keep waiting; that is not equivalent
+to an operation deadline that returns an error. No timeout workaround was added.
+
+The run finished FAIL (42/44 assertions) at 18:47:35 UTC. Full artifacts are
+in `work/ft-nohca-scale-debug/artifacts/graph-membership-r7/output`.
+Owned process cleanup, killed-rank disappearance and source cleanliness passed.
+The final resource check found ports 6290-6299 clear and GPUs 1/2/3/5 each with
+97,853 MiB available; evidence is in
+`work/ft-nohca-scale-debug/membership-final-resources.json`.
 
 ## Successful code comparison and history
 
