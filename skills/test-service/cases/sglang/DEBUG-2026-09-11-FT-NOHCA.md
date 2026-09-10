@@ -85,10 +85,28 @@ by another reconciliation window. DP0/DP2 entered the command handler only at
 16:35:05; manager timed out at 16:35:15. The later HTTP startup AttributeError
 is secondary to the scheduler exit, not the initial trigger.
 
-This establishes a runtime/native failure beyond a test assertion or request
-format issue. It does not identify the crashing native instruction. Commit
+This initially suggested a runtime/native failure, but the diagnostic sampler
+was subsequently implicated (see correction below). Commit
 `722be37d2d47f21a80f7f96f4a06d0c1c24081e3` permits debugger attachment only
 inside the diagnostic scheduler, for native stack collection in `graph-native-r3`.
+
+### Correction: diagnostic sampler caused a secondary crash
+
+`graph-crash-r4` caught DP0's SIGSEGV in the added periodic traceback thread:
+`_Py_DumpTracebackThreads`, not a Mooncake worker. The main thread was in
+`msgspec` construction. Other ranks subsequently aborted in the PG worker's
+`syncAfterFailure` assertion after the coordinator rank died. Artifacts:
+`graph-crash-r4-snapshot/output/native-node*.log`. Consequently, SIGSEGV samples
+from the sampler-enabled rounds must not be counted as proof of a product or
+Mooncake crash. The original non-instrumented graph failure had no such exit log.
+Commit `ed08120112` removes the added periodic sampler; ordinary phase/mask logs
+and permission for bounded task-owned debugger inspection remain.
+
+The `graph-native-r3` snapshot also captured PG worker liveness probing inside
+`SocketHandShakePlugin::sendProbe` → socket `read`, and another rank waiting in
+`AgentHost::syncAfterFailure`. The probe's source configures a 60-second receive
+timeout. This is a possible additional wait boundary, not sufficient evidence
+of the original root cause, especially given the sampler contamination.
 
 ## Successful code comparison and history
 
