@@ -3,6 +3,33 @@
 This is a diagnostic record, not a replacement for the branch validation report.
 The original two failures remain failures unless their original contract is rerun.
 
+## Findings
+
+1. **Multi-rank scale-down: the configured control budget is too short for the
+   measured Qwen path.** Two native reconciliation windows plus full expert
+   reload can take more than 60 seconds. The otherwise unchanged case completed
+   in 61.182 seconds with a 120-second control budget and passed both precision
+   oracles. A case-specific 120/180 control/wait configuration addresses this
+   measured timeout; this is not a promised recovery-time upper bound.
+2. **CUDA Graph case's original scale-down failure: SGLang collective-phase
+   race during independently delivered control commands.** In `graph-pg-r6`,
+   DP0/DP1 processed the control command after MLP iteration 47835; DP2 had
+   already entered iteration 47836. The first two waited in the CPU EPLB
+   barrier for DP2, while DP2 waited in GPU MLP all-gather for the first two.
+   Native logs show identical active masks (ranks 0/1/2 alive, 3 inactive) and
+   successful peer-liveness probes. Missing collective participation, not a
+   failed transport to a surviving peer, explains this execution.
+
+The second finding requires a coordinated scheduler boundary for FT commands.
+Increasing the timeout or adding another CPU barrier cannot resolve the observed
+cycle. No production fix has been applied or claimed. The historical successful
+code has the same control-flow structure; this evidence establishes a timing
+race, not a regression uniquely introduced by the selected branch.
+
+The separate post-rejoin automatic-EPLB hang seen in the first diagnostic round
+remains an additional observation, not an independently proven root cause. It
+must be revisited after the original scale-down race is fixed.
+
 ## Scope and source
 
 - Original SGLang: `codex/dev/ft-nohca`, `898e5d677c5aa7a6ebf9071cc1cae35ecb4eb10f`.
@@ -143,6 +170,44 @@ Remote wheel/verification artifacts remain under
 was fetched to `work/ft-nohca-pg-debug/artifacts/pg-trace-r1/output`.
 Local pre-commit was unavailable; the affected C++ file compiled in the isolated
 build. `graph-pg-r6` uses this wheel and the original 60/90 control/wait budgets.
+
+### Decisive phase evidence: graph-pg-r6
+
+At 17:03:36 UTC, DPC delivered the same scale-down command through independent
+rank sockets. `handle_fault_tolerance_command` immediately starts forced EPLB.
+`Scheduler.event_loop_normal` processes received requests before calling
+`get_next_batch_to_run`; a rank that has not yet received the command can enter
+the next MLP collective. The observed positions were:
+
+| Ranks | MLP position | Native collective | Missing participants |
+| --- | --- | --- | --- |
+| DP0, DP1 | (47835, done) | `mooncake_pg_3`, epoch 3, op 6 (barrier), offset 0 | DP2 signal absent |
+| DP2 | (47836, wait_mask) | `mooncake_pg_4`, epoch 3, op 3 (all-gather), offset 1 | DP0 and DP1 signals absent |
+
+The repeated native `active/signal` logs are `0:1/1,1:1/1,2:1/0,3:0/0` on
+the barrier participants and `0:1/0,1:1/0,2:1/1,3:0/0` on DP2's all-gather.
+Peer probes repeatedly return `dead=0` in hundreds of microseconds. This provides
+both sides of the wait cycle, rather than inferring a deadlock from one stack.
+The application is sending no more participants to either missing side.
+
+The case's admission-closed/healthy-survivor state is allowed by its contract and
+the API accepts the operation. Weakening that assertion or requiring a lucky
+message-arrival order would hide the control-plane issue. A future fix should
+make all affected schedulers take the control command at the same agreed MLP
+boundary, then rerun the original graph contract with bounded cold repetitions
+and the original Mooncake wheel. All deterministic-output assertions must remain.
+
+`graph-pg-r6` finished FAIL with 42/44 assertions at 17:05:08 UTC. Its complete
+artifacts were fetched to `work/ft-nohca-scale-debug/artifacts/graph-pg-r6/output`.
+DP3's killed process group was confirmed gone; DP0/DP1/DP2 cleanup and source
+cleanliness passed. Final inspection found ports 6290–6299 clear and GPUs
+1/2/3/5 each with 97,853 MiB available, recorded in
+`work/ft-nohca-scale-debug/final-resources.json`.
+
+The original SGLang checkout remains clean on `codex/dev/ft-nohca` at
+`898e5d677c5aa7a6ebf9071cc1cae35ecb4eb10f`. Diagnostic worktrees and artifacts
+are retained. No full-suite PASS, repaired product behavior, or resolved
+post-rejoin precision path is claimed by this investigation.
 
 ## Successful code comparison and history
 
