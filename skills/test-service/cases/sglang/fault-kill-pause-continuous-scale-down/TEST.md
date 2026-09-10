@@ -5,6 +5,13 @@ and DP3 are removed sequentially; DP0 must resume and retain deterministic outpu
 round.
 The default Qwen configuration uses 384 redundant experts and `mem_fraction_static=0.45`,
 matching the historical condition that retains the complete expert set on the final survivor.
+Use a separate flat profile with explicit
+`SGLANG_FT_EP_NUM_REDUNDANT_EXPERTS=384` and
+`SGLANG_FT_MEM_FRACTION_STATIC=0.45`, plus its own task root, source worktree,
+port range and artifact root. For this campaign use
+`profiles/ft-dev-qwen-r384.local.env`; the ordinary
+`profiles/ft-dev-qwen.local.env` selects 128 and is not applicable. Script defaults
+do not override values already supplied by a profile.
 
 The selected model configuration must allocate at least one physical slot for every logical
 expert on a single surviving DP. With EP4 this requires
@@ -14,7 +21,7 @@ applicable to this single-survivor case.
 
 ## Applicability
 
-- Source branch: `codex/ft-vllm-api-pr-ready`; revalidate its exact selected HEAD
+- Source branch: `codex/dev/ft-nohca`; revalidate its exact selected HEAD
 - TP=4, DP=4, EP=4 on four profile-selected GPUs
 - Repetition for branch-usability validation: three independent cold runs; all three must pass
 

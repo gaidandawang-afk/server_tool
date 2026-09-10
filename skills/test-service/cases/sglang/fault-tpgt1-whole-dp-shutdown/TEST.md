@@ -2,7 +2,7 @@
 
 ## Applicability
 
-- Source branch: `codex/ft-vllm-api-pr-ready`; revalidate its exact selected HEAD
+- Source branch: `codex/dev/ft-nohca`; revalidate its exact selected HEAD
 - TP=4, DP=2, EP=4 on the four profile-selected GPUs
 - Attention TP=2, so each routed DP owns two global Scheduler siblings
 - Fault tolerance strategy: `pause`

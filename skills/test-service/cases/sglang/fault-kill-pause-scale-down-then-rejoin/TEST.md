@@ -1,7 +1,6 @@
 # Whole-DP scale-down and complete node-group rejoin
 
-Applicable source branch: SGLang `codex/ft-vllm-api-pr-ready` or its rebased PR branch
-`codex/ft-vllm-api-pr-ready` at
+Applicable source branch: SGLang `codex/dev/ft-nohca` at
 clean local HEAD with the Mooncake branch and wheel selected by the profile.
 
 Validate the Mooncake Elastic EP FT source branch, kernel and Mooncake roots selected by the

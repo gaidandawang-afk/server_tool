@@ -2,7 +2,7 @@
 
 ## Applicability
 
-- Source branch: `codex/ft-vllm-api-pr-ready`; revalidate its exact selected HEAD
+- Source branch: `codex/dev/ft-nohca`; revalidate its exact selected HEAD
 - TP=4, DP=4, EP=4 on the four profile-selected GPUs
 - Fault tolerance strategy: `pause`
 - Schedule variant: set `SGLANG_FT_OVERLAP_SCHEDULE=0` for non-overlap or `1`

@@ -1,5 +1,11 @@
 # SGLang self-pause and whole-DP FT case index
 
+**Current campaign (2026-09-10):** target `codex/dev/ft-nohca`; derive the exact
+commit from the selected clean local HEAD. The PASS results below are historical
+and do not validate this branch. Record each new cold run independently.
+Continuous scale-down requires three cold passes with the separate Qwen r384 /
+0.45 profile; exception scale-down requires both overlap variants.
+
 **Versioned API validation (2026-09-08):** SGLang `60a8a34d51` uses
 `/v1/fault_tolerance/status` and `/v1/fault_tolerance/apply`. All 16 contracts passed,
 19 cold runs and 815/815 assertions, including both overlap modes, three continuous
@@ -13,7 +19,7 @@ totaling 210/210 assertions. This does not cover the full suite or repeated stab
 See [the exact validation record](VALIDATION-2026-09-08-NIGHTLY-PR-READY.md).
 
 This is the server_tool-owned index for the four-GPU DP-only FT regression set. The active
-contracts target `codex/ft-vllm-api-pr-ready` and the architecture defined by
+contracts target `codex/dev/ft-nohca` and the architecture defined by
 `SELF_PAUSE_WHOLE_DP_FT.md`. They must be validated against the exact selected source HEAD.
 The current contracts use `/v1/fault_tolerance/status` and `/v1/fault_tolerance/apply`.
 The original unversioned cases remain on server_tool branch `codex/test/ft-vllm-api-refactor`.
@@ -206,6 +212,7 @@ outside retry's supported preconditions, so those scenarios must not be run as s
 for exception-injection retry. Their historical results remain available only in the
 immutable `VALIDATION-*` records.
 
-For a branch-usability round, one bounded cold PASS on the selected source commit is enough to
-mark a case `Validated once`. Stability campaigns use independent names and artifact
-directories for every cold repetition.
+Follow each TEST.md repetition requirement. For cases permitting a single branch-usability
+run, one bounded cold PASS on the selected source commit marks the case `Validated once`.
+Continuous scale-down requires all three independent cold runs to pass. Stability campaigns
+use independent names and artifact directories for every cold repetition.

@@ -2,7 +2,7 @@
 
 ## Applicability
 
-- Source branch: `codex/ft-vllm-api-pr-ready`; revalidate the exact selected HEAD
+- Source branch: `codex/dev/ft-nohca`; revalidate the exact selected HEAD
 - TP=4, DP=4, EP=4 on the four profile-selected GPUs
 - Fault tolerance strategy: `pause`
 - Repetition: one bounded cold run for branch usability

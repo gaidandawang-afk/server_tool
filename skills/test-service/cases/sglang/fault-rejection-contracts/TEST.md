@@ -1,6 +1,6 @@
 # Reject invalid fault-tolerance operations
 
-Validate `codex/ft-vllm-api-pr-ready` with one bounded cold run for branch usability.
+Validate `codex/dev/ft-nohca` with one bounded cold run for branch usability.
 Every selected source HEAD requires fresh validation.
 
 ## Topology
