@@ -57,6 +57,15 @@ took under a second in this sample. Full reload completed in about seven seconds
 This demonstrates a successful complete same-model path, but does not by itself
 prove that extending the timeout fixes the two-window failing execution.
 
+`double-budget120-r3` on sampler-free `ed08120112`, with the same original
+Mooncake wheel and 120/180 control/wait budgets, passed all assertions. Two
+reconciliation windows expired at 16:58:53 and 16:59:23; the command completed
+at 16:59:30 in **61.182 seconds**, followed by both registered survivor oracles.
+Together with the original and diagnostic 60-second failures, this confirms
+that the Qwen case's 60-second control budget can interrupt an otherwise
+successful operation. This is a test/profile budget issue for this measured
+path; it does not establish any universal upper bound on recovery time.
+
 ## CUDA Graph scale-down/rejoin: distinct observed failure stages
 
 Original validation failed before scale-down completion. In `graph-trace-r1`
@@ -107,6 +116,33 @@ The `graph-native-r3` snapshot also captured PG worker liveness probing inside
 `AgentHost::syncAfterFailure`. The probe's source configures a 60-second receive
 timeout. This is a possible additional wait boundary, not sufficient evidence
 of the original root cause, especially given the sampler contamination.
+
+### Sampler-free reproduction and further instrumentation
+
+`graph-phase-r5` on `ed08120112` reproduced the original 42/44 failure without
+a SIGSEGV. DP0 and DP1 entered the forced EPLB pre-barrier at 16:51:36. DP2
+never entered the command handler. This is **not** evidence that all survivors
+entered the same barrier. DP1's native snapshot shows CPU completion waiting;
+DP2's PG log remains on the all-gather path (op 3) through the failure interval.
+Manager timed out at 16:52:36; cleanup and clean-source assertions passed.
+
+SGLang `a10d740585` adds a scalar MLP sequence/phase counter and a lightweight
+stalled-position logger; it does not walk interpreter stacks or read tensors
+from the logging thread. This distinguishes a lagging collective from one rank
+entering a subsequent collective before the control message reaches it.
+
+Mooncake diagnostic branch `codex/debug/ft-nohca-pg-phase`, isolated worktree
+`work/ft-nohca-scale-debug/mooncake-source`, commit
+`c9bbcf615a22f3118e78cf3b0b086a5fb96842ec`, adds PG wait group/epoch/slot/signal
+and auto-sync logs. No behavior or timeouts changed. The isolated build
+`ft-nohca-pg-debug/pg-trace-r1` passed build, import, transport, ELF dependency,
+and clean-source checks. Wheel SHA256:
+`7bf80cf3a545339f824cf103838a966ca06fd807b8855d93215ad44091bb3334`.
+Remote wheel/verification artifacts remain under
+`/data2/iws/tasks/ft-nohca-pg-debug/runs/pg-trace-r1/output`; small build evidence
+was fetched to `work/ft-nohca-pg-debug/artifacts/pg-trace-r1/output`.
+Local pre-commit was unavailable; the affected C++ file compiled in the isolated
+build. `graph-pg-r6` uses this wheel and the original 60/90 control/wait budgets.
 
 ## Successful code comparison and history
 
