@@ -1,5 +1,9 @@
 # Consecutive scheduler kills with one multi-rank scale-down
 
+Diagnostic fork for this failure investigation: `codex/debug/ft-nohca-scale-timeouts`,
+derived from the selected `codex/dev/ft-nohca` HEAD. Run the unchanged contract
+with the isolated debug profile; instrumentation must not alter its pass criteria.
+
 Validate that pause-mode FT can accumulate two scheduler deaths and commit both dead ranks
 with one `scale_down([1,2])` operation.
 
