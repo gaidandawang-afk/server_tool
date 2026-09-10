@@ -1,10 +1,15 @@
 # SGLang self-pause and whole-DP FT case index
 
-**Current campaign (2026-09-10):** target `codex/dev/ft-nohca`; derive the exact
-commit from the selected clean local HEAD. The PASS results below are historical
-and do not validate this branch. Record each new cold run independently.
-Continuous scale-down requires three cold passes with the separate Qwen r384 /
-0.45 profile; exception scale-down requires both overlap variants.
+**Current campaign (2026-09-10 UTC, completed 2026-09-11 Asia/Shanghai):**
+SGLang `codex/dev/ft-nohca` at `898e5d677c`, Qwen FP8/DeepGEMM, GPU 1,2,3,5.
+All 16 contracts were exercised serially across 19 cold runs: **17 PASS, 2 FAIL**,
+767/771 executed assertions passing. Continuous r384/0.45 scale-down passed all three
+cold runs (45/45 each); exception scale-down passed both overlap variants (69/69 each).
+Double scale-down and CUDA Graph rejoin failed at the scale-down completion barrier
+with a 60-second control-command timeout and missing completion request ID.
+The current branch is **not fully validated**. See the
+[per-round validation and failure evidence](VALIDATION-2026-09-10-FT-NOHCA.md).
+All results below, including PASS rows, are historical and do not validate this HEAD.
 
 **Versioned API validation (2026-09-08):** SGLang `60a8a34d51` uses
 `/v1/fault_tolerance/status` and `/v1/fault_tolerance/apply`. All 16 contracts passed,
