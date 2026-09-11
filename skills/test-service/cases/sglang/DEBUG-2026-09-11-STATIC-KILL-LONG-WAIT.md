@@ -229,6 +229,40 @@ Exact last-check operands in a failed traced
 run remain the missing evidence; passing traced rounds do not invalidate the
 minimal-check counterexample above.
 
+## Completion-mask instrumentation
+
+At the user's request, diagnostic source `212aa2de34` adds a separate immutable
+boolean PG mask snapshot immediately after the existing MLP collective/D2H wait,
+before the periodic membership logger and the pause predicate. The recent ring
+now logs named fields `mlp`, `return_ns`, `return_active`, `check_ns`, `expected`,
+`observed`, and `loss`. Host timestamps identify the sampling boundary; they are
+not GPU kernel timestamps. The original predicate is unchanged. The existing
+loss synchronization completes both snapshots before the daemon reads them.
+
+`static-return-mask-r1` passed with all three ranks returning MLP 8428 with
+`return_active=1110`, then checking `expected=1111`, `observed=1110`, `loss=true`.
+MLP 8427 had 1111 at both sampling points on every survivor. No cross-rank
+differences were found in the retained common sequences. Runtime and causal
+checks passed, including no post-kill forward, and owned cleanup passed.
+Raw logs and `return-mask-comparison.json` are in
+`work/ft-nohca-static-debug/artifacts/static-return-mask-r1/`.
+This is a control observation, not confirmation of the failing path.
+
+`static-return-mask-r2` also passed runtime and causal checks. All survivors
+returned MLP 7724 with 1110 and checked the same 1110 against expected 1111;
+each raised the pause exception. No differences occurred in the retained common
+sequences. Its raw logs, comparison JSON and successful cleanup evidence are
+saved under the corresponding artifact directory. These passes do not establish
+that local PG snapshots are always consistent across ranks.
+
+`static-return-mask-r3` completed successfully at 05:34:01, with the same mask
+and predicate results on all three survivors at MLP 8004. Forward counts stayed
+at `[20,20,20]`; cleanup checks passed. The three-run completion-mask trace budget
+has produced three successful controls and no failing trace. The hypothesis
+that the leading rank in the earlier failure read 1111 while its peers read
+1110 remains unconfirmed. Do not change the recovery mechanism on the assumption
+that these new observations proved that hypothesis.
+
 ## Historical reference
 
 [Issue #36](https://github.com/gaidandawang-afk/stackoverflow/issues/36) records
