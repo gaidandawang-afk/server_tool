@@ -282,3 +282,38 @@ Final scope: retain 5046ec38's fixed-topology broadcast and fd74ecab2f's removal
 of post-capture recorder reconstruction; retain the separate scale path and
 #31744's necessary ordering correction. Do not add new recorder reset APIs,
 rank-local routing recomputation, or coordination mechanisms for this issue.
+
+## Reopened review of 5046ec38 and upstream coverage
+
+The feature branch remains `codex/dev/ft-nohca`; its HEAD is still `898e5d677c`.
+The user requested reconsidering 5046ec38 rather than accepting it as a premise
+for recorder cleanup. No feature-branch edits were made during this review.
+
+Read the #31744 description, comments, review comments and the exact manual
+test at `9eb2dccb`. The author explicitly retained CUDA graph capture and added
+an eight-GPU 4+4 recovery test. That test enables EPLB, which automatically
+selects static EP dispatch when unspecified in this revision. Thus neither
+"the author did not test graphs" nor "the author used dynamic dispatch" is a
+supported explanation. The test checks HTTP 200 and a four-token response
+containing `paris`; the recovery requests do not explicitly route to the new
+rank. Its topology/model differ from our 4-rank Qwen campaign. These are
+coverage differences, not proof of why the upstream test passed.
+
+The PR describes moving admission after local setup/capture, but contains no
+review discussion establishing the safety of rebuilding captured metadata or
+recorder tensors. Absence of such a discussion does not establish an author
+mistake. Existing CPU evidence supports the physical-map reconstruction and
+storage-lifetime concerns, but does not replace a matched distributed A/B of
+the current feature branch with 5046ec38 reverted versus retained. The later
+five static and five inflight shrink passes do not enter rejoin and cannot
+validate 5046ec38's necessity.
+
+Alternative implementations remain unverified: reconstruct temporary metadata
+while preserving the authoritative valid candidate set and copying values into
+existing graph-visible storage; or rebuild metadata/recorder and explicitly
+recapture all affected graphs after correcting routing validity. Rebuilding
+from the physical map alone and merely preserving recorder storage does not
+address lost failed-slot exclusions. Recapture alone does not restore those
+exclusions either. None of these alternatives was implemented in this audit.
+The earlier final-scope recommendation is not evidence that 5046ec38 is the
+only correct design or that its complete distributed behavior has been proven.
