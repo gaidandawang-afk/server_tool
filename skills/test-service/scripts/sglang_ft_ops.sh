@@ -237,6 +237,7 @@ sg_launch_ft() {
     --tp-size "$sg_tp_size" \
     --dp-size "$sg_dp_size" \
     --enable-dp-attention \
+    --enable-dp-attention-local-control-broadcast \
     --enable-dp-lm-head \
     --ep-size "$sg_ep_size" \
     --moe-dense-tp-size 1 \
@@ -377,6 +378,7 @@ sg_launch_dp4_ft_rejoin_node() {
     --tp-size 4 \
     --dp-size 4 \
     --enable-dp-attention \
+    --enable-dp-attention-local-control-broadcast \
     --enable-dp-lm-head \
     --ep-size 4 \
     --moe-dense-tp-size 1 \

@@ -116,3 +116,37 @@ Both observed HTTP failures occur before fault injection, so they do not prove
 a defect in post-capture recorder retention. Full post-rejoin HTTP stop/dump/
 restart remains unvalidated. Only the selected `stat`/Mooncake/Qwen configuration
 was exercised; do not claim coverage of every recorder mode or backend.
+
+## Follow-up: explicit local-control, no scheduler FT override
+
+At the user's request, source commit
+`b69c32005a8c5a6435549a2e8c3a177ac14ebf02` removes only
+`or get_parallel().enable_fault_tolerance` from the scheduler's local-control
+condition. The existing flag and scale-joiner condition remain. Both common FT
+launchers now explicitly pass `--enable-dp-attention-local-control-broadcast`.
+The source change is committed on the existing isolated debug branch, not yet
+integrated into `codex/dev/ft-nohca`.
+
+`recorder-explicit-local-r1`: PASS, 134/134 assertions. Same full recorder
+functionality harness as r3, with the explicit flag and the new source commit.
+Before static kill AND after completed rejoin:
+
+| Operation | Exported logical-count total |
+| --- | ---: |
+| start, generate, dump | 3840 |
+| dump again, no intervening generation | 0 |
+| stop, generate, dump | 0 |
+| restart, generate, dump | 3840 |
+
+All control HTTP calls return 200. Recovery precision/capture/status gates pass;
+subsequent sixteen ten-token requests succeed, all four ranks complete periodic
+EPLB, and Prometheus balancedness has nonzero samples. Source cleanliness and
+all process cleanup assertions pass. Independent final resource inspection finds
+no recorder-run-owned processes and no listeners on 6260-6269; saved under
+`artifacts/recorder-explicit-local-r1/final-resources.json`.
+
+This closes the previously untested post-rejoin manual workflow for this single
+cold run. It does not establish elimination of the earlier repeated-dump race:
+with the explicit flag true, the scheduler's effective local-control decision
+was already true before removing the redundant FT condition. The old failure
+and this passing run must both remain in the evidence set.
