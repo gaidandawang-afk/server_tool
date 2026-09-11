@@ -107,3 +107,101 @@ All full run artifacts are under
 and extracted address history are also under
 `work/ft-nohca-scale-debug/memory/graph-mask-writer-r2/`.
 No experience-pool update or external publication has been made.
+
+## Follow-up semantic audit: recorder ownership and 5046ec38
+
+This audit leaves product commit `fd74ecab2f` unchanged. It does not claim that
+one successful recovery validates every recorder mode or all scale-up paths.
+
+### Why the recorder replacement existed
+
+- `9a53ab3d6d` (#15771, April 28) recovered after initialization/capture,
+  synchronized metadata in place, and did not reconstruct the recorder there.
+- `77d23a796e` (#30164, July 17 author date) shared initialization between scale
+  and recovery. Its broadcast rebuilt `ExpertLocationMetadata` from the physical
+  mapping and installed a new global object. Reconstructing the recorder then
+  rebound the recorder, accumulator, and gatherers to that object and its sizes.
+  This purpose is inferred from the actual object-reference flow.
+- `9eb2dccbb7` (#31744, July 25) moved recovery admission and that reconstruction
+  after capture. The PR explicitly says local memory pools, attention setup,
+  warmup, and capture must precede process-group admission. It moved the existing
+  reconstruction with the recovery block; the PR does not document a separate
+  requirement to replace recorder counters after capture.
+- `5046ec383b` (September 7) restored in-place fixed-topology metadata updates,
+  but left the post-capture recorder replacement behind. The replacement no
+  longer serves the metadata-rebinding purpose and still invalidates captured
+  counter addresses. It predates 5046ec38; that commit did not itself introduce
+  the captured-counter write or a write of 2 into membership state.
+
+PR source: https://github.com/sgl-project/sglang/pull/31744
+
+### Scope of preserving the recorder
+
+The initial recorder already owns the fixed-topology metadata object. Its
+accumulator and gatherers hold that same object, so all see in-place broadcasts.
+Layer count, physical capacity, EP size and local capacity do not change during
+fixed-topology recovery. Recover mode forbids a nonzero join-rank offset; the
+tested Mooncake EP=TP layout therefore does not require a recorder rank change.
+Scale expansion still reconstructs size-dependent state on its separate path.
+
+The objects also contain recording flags, gathered counters, accumulators and
+metrics history. Deletion is not byte-for-byte equivalent to reconstruction:
+it preserves these states. For the tested stat recorder, capture calls model
+forward directly; the next recorded ModelRunner forward resets gatherer data
+in place before replay. EPLBManager starts recording during initialization.
+Reconstructing a recorder with balancedness reporting disabled creates one with
+`recording=False`, whereas keeping it retains that initialization state. Thus
+blindly recreating the old flag reset is not a justified recovery requirement.
+If an explicit statistics-epoch reset is wanted, reset its content in place;
+do not release graph-owned storage. CPU checks below do not validate every
+metrics/per-token mode or repeated live recovery.
+
+### 5046ec38: necessary direction, incomplete semantic coverage
+
+The elasticity-aware algorithm pads failed ranks' physical slots with zeros in
+`physical_to_logical_map`, while its logical candidate map excludes those slots.
+Rebuilding from physical-to-logical alone loses that exclusion and can dispatch
+to a recovered rank before its expert weights have been installed. Synchronizing
+the full valid routing state and preserving captured addresses is justified.
+Refreshing both CPU mirrors in place is also consistent with existing holders.
+
+However, `logical_to_rank_dispatch_physical_map` is computed using `ep_rank`.
+Broadcasting the source rank's instance to everyone preserves valid destinations
+but overwrites receiver-specific locality/fair choices. A CPU example using the
+actual functions produced rank 2 choices `[4,5,2,3]` before broadcast and
+`[0,1,2,3]` afterward. Both exclude failed rank 3, but they are not equivalent
+dispatch policies. This can alter traffic and load distribution; this audit
+does not establish an accuracy failure from that policy change.
+
+A fuller design should preserve the synchronized valid candidate set, derive
+each rank's dispatch choices from that set, and copy them into the existing
+graph-visible tensor. It must not derive validity again from physical-to-logical
+alone. Rank-local candidate collapsing also warrants care if the broadcast source
+can carry an already narrowed candidate list. No such routing change was made
+as part of this audit.
+
+The existing 5046ec38 CPU tests mock broadcast with uniform fill values; they do
+not test failed-slot exclusion, cross-rank dispatch choices, or recorder lifetime.
+Their pointer assertion reuses a previously collected tensor list, rather than
+reading metadata fields again, so it alone would not catch field replacement.
+
+### Additional validation
+
+Executed `python work/ft-nohca-scale-debug/audit_recovery_semantics.py` against
+the committed remote source with CPU tensors and `CUDA_VISIBLE_DEVICES=`. The
+script selects exact product classes/functions through AST and supplies minimal
+configuration/broadcast stubs; it does not initialize a distributed model.
+Output: `work/ft-nohca-scale-debug/recovery-semantics-cpu.txt`.
+
+- In-place broadcast retained current metadata field addresses and excluded
+  failed slots 6/7 in a four-rank, eight-slot example.
+- Physical-map-only reconstruction instead selected slot 6 for logical expert 0.
+- Receiver rank-specific static choices changed as described above.
+- Recorder, accumulator and gatherer retained the same metadata reference.
+- A recorded forward cleared prior counter content without changing its address.
+- Keeping the initialized recorder retained `recording=True`; reconstruction
+  yielded `False` with balancedness reporting disabled.
+
+The two prior static-kill cold passes remain evidence for the post-MLP self-pause
+fix on the debug branch (35/35 each). These changes have not been merged into
+`codex/dev/ft-nohca` by this task.
