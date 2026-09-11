@@ -1,5 +1,12 @@
 # Post-shrink DP0 HTTP 503 investigation
 
+Scope: this report diagnoses an **in-flight kill followed by successful
+scale-down and a failing resumed request**. It does not diagnose the old
+request-free static-kill barrier/allgather split. No extended static observation
+was performed here. EP timeout stayed 10s, FT control timeout 60s, case control
+wait 90s; the 40s gate is fault timing, not a timeout extension. The outer 900s
+limit does not mean failures were observed for 900s: failed assertions clean up.
+
 Original failure: `graph-recorder-keep-r2`, SGLang `fd74ecab2f`, original
 Mooncake `d727290c` wheel. This is separate from the confirmed rejoin recorder
 use-after-free. The run stopped before replacement DP3 startup.
@@ -113,6 +120,83 @@ traces; timeout source/signal traces. SGLang `36416bf7d4` takes the snapshot
 after scale-down before resumed forward. This deliberately adds observation
 overhead; no functional recovery change is included. Independent wheel build:
 profile `ft-nohca-ep-debug`, run `ep-signals-r1`.
+
+## Native snapshot result
+
+Wheel build r1 passed (CUDA 13 / torch 2.13, SHA-256
+`f0f8cdc52d6584b568ec9942b4585b98db3cafd38648bce27df8dbf44a86e54a`).
+`postshrink-signals-r7`, SGLang `36416bf7d4`, reproduced 503 (49/51 assertions),
+03:14:09–03:16:38 UTC. Captured MLP rows agree; cleanup/resource checks passed.
+
+After scale-down, before the resumed request:
+
+| Rank | Host buffer index / epochs | Buffer 0 (next dispatch) | Buffer 1 |
+| --- | --- | --- | --- |
+| DP0 | 0 / [480,480] | all 256 slots zero | first combine slots by peer [1,0,1,0] |
+| DP1 | 0 / [480,480] | 192 slots -1, 64 slots zero; first dispatch slots [-1,0,-1,-1] | all 256 slots one |
+| DP2 | 0 / [480,480] | all 256 slots zero | first combine slots by peer [1,0,1,0] |
+
+This disproves *host buffer-index/epoch divergence* as the explanation for r7.
+It proves stale receive signals survive on the rank that skipped the faulted EP
+forward. The current dispatch buffer on its peers is clean.
+
+DP0's first dispatch cleanup observes its combine slot for DP1 already equal
+to 1, although the paused snapshot showed 0; it then clears that slot. In the
+following combine, the same peer slot is 0. DP1/DP2 complete forward at 03:16:20;
+DP0 loses DP1 from EP and throws at 03:16:30 while PG/last remain `[1,1,1,0]`.
+DP0 buffer-1 base is `0x71d6c2200c00`, peer-1 first expert slot is base+256 bytes.
+
+The first diagnostic version sampled timeout printing only for local expert 0.
+Another expert can set the shared active bit first, so absence of that sampled
+line does not locate the final timeout phase. Mooncake `935490be` therefore
+records every actual timeout setter and samples first/last two layers with a
+96-phase device trace budget; build run `ep-signals-r2`. No recovery change.
+`clock64()` values must not be ordered across different SMs/GPUs; the analysis
+uses stream ordering, buffer addresses, phase budget and host log boundaries.
+
+## Final mixed-exit evidence and matched control
+
+Mooncake wheel r2 passed build acceptance, source `935490beb3`, SHA-256
+`b1832c2de61bed5758a74d6a9bf5f7cad276b8887c779de86985a7c37942eb1d`.
+SGLang remained `36416bf7d4` for both runs below.
+
+`postshrink-signals-r8` (03:21:47–03:24:22 UTC) reproduced 503, 49/51 assertions.
+The two failures are `after_scale_down_dp0` (503 instead of 200) and case result.
+DP1 had 192 stale dispatch signals (191 values -1 and one -2); peers had none.
+All host indices/epochs were 0/[480,480]. At 03:24:02 scale-down completed with
+all PG/EP/last masks `[1,1,1,0]`. The request began at 03:24:03; MLP rows agree.
+
+DP0's first dispatch sees a newly arrived DP1 combine signal equal to 1 before
+clearing it; its following combine sees 0 in that peer slot. The same pattern
+appears in the sampled final two layers. All ranks issued all 48 dispatch/combine
+pairs. DP1 finished at 03:24:03; DP0 and DP2 waited until 03:24:13.
+Native timeout setters explicitly identify **combine, src=1, budget=0**.
+The trace starts at 96 and decreases once per dispatch/combine, so this is the
+48th layer's combine. Timeout addresses equal buffer-1 base + expert*4, with
+expert in [64,127], exactly DP1's expert range. The kernel then zeros active[1],
+causing the SGLang guard/503. Artifact `signal-chain-verification.json` checks
+the snapshot, call counts, fresh signal cleanup and exact timeout slot mapping.
+
+Mechanism supported by source and the failed trace: skipping the faulted EP
+forward leaves previously received valid completion signals in DP1's buffers.
+After membership is restored, nonzero signals are accepted without identifying
+their generation. DP1 can progress using old signals and send its combine
+completion before its peer clears that receive buffer. Subsequent signals can
+satisfy the wrong layer's wait; the final combine has no later signal to consume
+and times out. This is a native EP signal-lifecycle failure triggered by timing,
+not evidence of host index/epoch divergence or a missing Python forward.
+
+`postshrink-signals-control-r9` (03:24:59–03:28:05 UTC) uses the same source,
+wheel, parameters and original full assertions, but gates the killed DP3 before
+forward so all three survivors enter EP and exit through EP loss. All three
+next-dispatch signal arrays are entirely zero after scale-down; indices/epochs
+are again 0/[480,480]. The resumed request and full rejoin pass, **79/79**.
+Fifty active MLP entries per survivor agree. This is an in-flight control,
+not a static-kill test and not a validated production fix.
+
+Both runs have passed targeted cleanup/resource checks, retained provenance,
+and `final-resources.json`. No services remain. Diagnostics only were added;
+no recovery protocol, rank-fault broadcast, or production fix was introduced.
 
 Run r5 cleanup assertions passed, ports 6290–6299 were clear, selected GPUs
 had 97853 MiB free each, and remote source was clean. Evidence is retained as
