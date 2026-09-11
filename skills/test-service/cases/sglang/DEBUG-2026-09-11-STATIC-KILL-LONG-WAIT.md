@@ -195,8 +195,39 @@ causal checks passed. Cleanup/resource checks passed.
 Evidence: `work/ft-nohca-static-debug/artifacts/static-check-trace-r1/`, including
 `causal-checks.json`, `timing-evidence.json`, and the raw `FTDBG mlp_checks` rings.
 This is a successful control, not proof that the previous counterexample is
-fixed. `static-check-trace-r2` repeats the unchanged instrumented static case
-to capture a failing check history.
+fixed. `static-check-trace-r2` also passed all 42 runtime assertions and 9 causal
+checks: all ranks paused at MLP 7226, ACKed at 04:42:18, and maintained completed
+status for 60.045 seconds with forward counters `[20,20,20]`.
+
+At the user's direction, subsequent static observations are capped at 180
+seconds total from kill, including both pre-apply and post-apply phases.
+Controller timeout is 120 seconds and pause timeout is 180 seconds. Successful
+recovery requires another 10 seconds of confirmation within that window.
+Model startup is outside the fault observation window; the outer runner limit
+is 600 seconds. The earlier 720-second observations above are historical and
+must not be reused as the current contract.
+
+`static-check-trace-r3` passed all 42 runtime assertions and 9 causal checks with
+this shorter contract. All ranks paused at MLP 7854 and ACKed at 04:47:24.
+Confirmation ended 77.271 seconds after kill, including 10.007 seconds of
+completed-state confirmation. Forward counters remained `[20,20,20]` and owned
+process/port cleanup passed. Artifacts are under the corresponding run names
+in `work/ft-nohca-static-debug/artifacts/`.
+
+Diagnostic commit `ea08df12e8` removes the two additional per-step host copies
+from the scheduler path. It retains the already-computed boolean tensors in
+the ring; the stalled-log daemon reads them on an independent CUDA stream.
+The loss predicate and pause behavior are unchanged. This reduces an identified
+source of tracing overhead; whether that overhead affected reproduction is
+unproven. `static-check-trace-r4` used this revision with the same static case
+and 180-second observation limit. It completed at 04:54:27, 78.281 seconds after
+kill, including 10.010 seconds of completed-state confirmation. All ranks logged
+expected=1111/observed=1111/loss=false at MLP 7046, then
+expected=1111/observed=1110/loss=true at MLP 7047. All ACKed at 04:54:16;
+forward counts remained `[19,19,19]`. Owned processes and ports were cleared.
+Exact last-check operands in a failed traced
+run remain the missing evidence; passing traced rounds do not invalidate the
+minimal-check counterexample above.
 
 ## Historical reference
 
