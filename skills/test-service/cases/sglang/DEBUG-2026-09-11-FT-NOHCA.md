@@ -3,6 +3,10 @@
 This is a diagnostic record, not a replacement for the branch validation report.
 The original two failures remain failures unless their original contract is rerun.
 
+The later rejoin mask corruption has now been attributed to a captured expert
+recorder use-after-free. See [the dedicated evidence record](DEBUG-2026-09-11-REJOIN-RECORDER-LIFETIME.md).
+The unknown-writer statements below are retained as the historical investigation sequence.
+
 Current fix status: the local post-MLP membership-loss pause check is implemented
 on the debug branch. The corrected static-kill contract passed two cold runs
 (35/35 each), including one with the original Mooncake wheel. The 400-token

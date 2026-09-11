@@ -71,7 +71,36 @@ SGLang `fd74ecab2f` removes recorder reconstruction from fixed-topology
 `post_capture_elastic_ep_recover`. Metadata remains updated in place, and the
 original recorder and its GPU addresses survive for the lifetime of the graphs.
 Scale-up's separate initialization path is unchanged. Python compilation and
-`git diff --check` passed. Runtime verification is recorded below when complete.
+`git diff --check` passed.
+
+The original full CUDA Graph contract is rerun with a 400-token fault stream,
+the unchanged original Mooncake wheel, and SGLang `fd74ecab2f`. Each repetition
+uses a separate cold launch and artifact directory.
+
+| Run | Result | Recorder and mask evidence |
+| --- | --- | --- |
+| `graph-recorder-keep-r1` | PASS, 78/78 assertions; 01:48:56–01:52:25 UTC | Exactly one replacement-DP3 recorder allocation; captured counter address retained; 187 observed phases have live and last masks all ones. |
+| `graph-recorder-keep-r2` | FAIL, 48/50 assertions; 01:54:17–01:56:50 UTC | Failed before replacement DP3 was started, so did not exercise the recorder fix. |
+
+The first run also passed both recovered-DP3 and recovered-DP0 precision
+oracles, the original graph capture/replay assertions, all five cleanup/source
+checks, and killed-original-DP3 ownership checks. Ports 6290–6299 were clear
+afterward. A separate `recorder-lifetime-verification.json` checks recorder
+allocation/capture pointers and mask values; `final-resources.json` preserves
+the post-run GPU/process inventory. Other users' compute processes were retained.
+
+The second run completed scale-down at 01:56:30 UTC (all three scheduler ACKs;
+10.575 seconds). All survivors then logged PG/EP/last masks `[1,1,1,0]`.
+The status endpoint confirmed the expected three healthy ranks at 01:56:31.
+At 01:56:41, the post-shrink DP0 request returned HTTP 503 with
+`Request discarded during fault tolerance recovery.`, and the manager logged
+`Elastic EP membership loss detected before EPLB` on rank 0. The test stopped
+before rejoin. This separate earlier failure is not evidence of recorder-fix
+regression or a second successful validation; its exact trigger remains open.
+All four applicable cleanup/source assertions passed, the killed original DP3
+was confirmed gone, and the final port/GPU checks passed. No third blind retry
+was run. The buffer-lifetime root cause is confirmed; bounded repeat success
+of the complete fixed contract has not yet been established.
 
 All full run artifacts are under
 `work/ft-nohca-scale-debug/artifacts/<run>/output`. The two allocation snapshots
