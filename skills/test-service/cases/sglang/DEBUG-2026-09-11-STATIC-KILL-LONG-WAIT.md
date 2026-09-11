@@ -263,6 +263,42 @@ that the leading rank in the earlier failure read 1111 while its peers read
 1110 remains unconfirmed. Do not change the recovery mechanism on the assumption
 that these new observations proved that hypothesis.
 
+## Repetition of the requested effective fixes
+
+Source `340fc981c2` removes the new check-history and completion-mask tracing,
+restoring the original post-MLP predicate from `677a203da0`, and applies the
+recorder-preservation change from `fd74ecab2f`. Its entire diff against
+`677a203da0` is the recorder change (one file, 3 additions and 7 deletions).
+Earlier MLP position/membership, forward-count and native PG diagnostics remain.
+The earlier static-only branch did not contain the recorder fix; although this
+static case does not execute rejoin, its runs must not be described as testing
+the combined fixes.
+
+Five cold static repetitions are run serially without further source/config
+changes, under `static-effective-r1` through `static-effective-r5`. The ignored
+contract is `work/ft-nohca-static-debug/effective-case/TEST.md`; the total
+post-kill observation limit is 180 seconds. No post-kill requests or injected
+command delay are used. Per-round provenance, assertions, original logs and
+resource checks are retained in matching artifact directories. Successful
+rounds additionally require the nine independent pause/command/ACK causal checks.
+The local batch summary is `work/ft-nohca-static-debug/effective-repeat-results.json`.
+
+All five repetitions completed on the same source and configuration:
+
+| Run | Result | Common MLP at command receipt | Seconds from kill through confirmation |
+| --- | --- | ---: | ---: |
+| static-effective-r1 | PASS | 7703 | 78.293 |
+| static-effective-r2 | PASS | 7476 | 78.291 |
+| static-effective-r3 | PASS | 8669 | 77.284 |
+| static-effective-r4 | PASS | 8123 | 82.291 |
+| static-effective-r5 | PASS | 6847 | 79.279 |
+
+Every round passed 42 runtime assertions, nine causal checks and the resource
+cleanup check. No survivor forward counter advanced after kill. The empirical
+split count for this fixed version is **0/5**, not evidence of a zero underlying
+failure probability or a completed root-cause diagnosis. The earlier failure
+and instrumented controls remain separate results.
+
 ## Historical reference
 
 [Issue #36](https://github.com/gaidandawang-afk/stackoverflow/issues/36) records
