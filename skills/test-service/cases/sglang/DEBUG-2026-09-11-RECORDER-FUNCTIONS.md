@@ -168,3 +168,27 @@ to pass: that acceptance condition is **not met**. Across r1-r3 on this exact
 source/configuration there are two passes and one failure; this small sample
 is not a reliable failure-probability estimate. No further source changes or
 unrequested retries were made.
+
+## Historical recovery broadcast restored, two requested repetitions
+
+Source `9543569aba0313efb1da630774ad932627d8ecdf` restores the complete
+`9a53ab3d` implementation of `broadcast_global_expert_location_metadata`, keeping
+only the current `_for_recovery` function name for existing callers. This restores
+the original contiguous assignments, four-device-tensor broadcast order, CPU
+mirror assignments and implicit None return. Scale broadcast, recorder retention
+and explicit local-control launch arguments are unchanged. Python AST parsing and
+`git diff --check` pass; source was committed locally before remote synchronization.
+
+Two serial cold runs use the same full recorder harness:
+
+| Run | Result | Last successful / failed phase |
+| --- | --- | --- |
+| `recorder-historical-broadcast-r1` | FAIL, 51/52 reached assertions | Initial record/dump, reset dump, stop/generate/dump, restart and generation pass. The dump after restart times out at 120 seconds. DP3 waits at MLP 4717 `begin` / pg_1 op=2; DP0/1/2 wait at `wait_mask` / pg_4 op=3. |
+| `recorder-historical-broadcast-r2` | FAIL, 41/42 reached assertions | Start, generation and first dump (3840 counts) pass. The second dump times out at 120 seconds. DP3 waits at MLP 5190 `begin` / pg_1 op=2; DP0/1/2 wait at `wait_mask` / pg_4 op=3. |
+
+Both failures precede kill and rejoin, so neither run exercises the restored
+recovery broadcast. No conclusion about that function's runtime recovery behavior
+can be drawn from these two attempts. All owned processes were cleaned; separate
+`final-resources.json` files confirm no recorder-run processes or listeners on
+6260-6269. Source changes remain on the isolated debug branch. Artifacts and
+timeouts are retained without replacing earlier runs or automatically retrying.
