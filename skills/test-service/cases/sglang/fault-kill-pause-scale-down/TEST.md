@@ -1,6 +1,7 @@
 # Kill, self-pause, and whole-DP scale-down
 
-Validate `codex/dev/ft-nohca` with the kernel and Mooncake roots selected by the
+Validate `codex/debug/ft-nohca-scale-timeouts` (derived from `codex/dev/ft-nohca`,
+with the local MLP membership-loss pause fix) with the kernel and Mooncake roots selected by the
 task profile. Run cold twice for stability
 campaigns; one cold run is sufficient for a branch-usability validation round.
 
@@ -27,8 +28,9 @@ python skills\test-service\scripts\run-case.py `
 2. Start with `0=healthy,1=healthy,2=healthy,3=healthy` and four schedulers.
 3. Complete one ten-token baseline generation on each DP before fault injection.
 4. Kill global scheduler rank 1.
-5. Reach `0=healthy,1=dead,2=healthy,3=healthy` with three schedulers. Because the kill is
-   idle, no survivor forward exception occurred and the survivor states remain healthy.
+5. Reach `0=unhealthy,1=dead,2=unhealthy,3=unhealthy` with three schedulers.
+   Even while idle, each survivor must self-pause when MLP sync observes PG
+   membership loss; no additional forward is needed to trigger the pause.
 6. Reject generation during the incident with HTTP 503 and prove no central pause command
    was dispatched.
 7. Submit whole-DP `scale_down([1])`, require HTTP 202 with the matching request ID, then poll
