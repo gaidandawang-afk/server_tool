@@ -299,6 +299,26 @@ split count for this fixed version is **0/5**, not evidence of a zero underlying
 failure probability or a completed root-cause diagnosis. The earlier failure
 and instrumented controls remain separate results.
 
+## Published follow-up and code inventory
+
+The user authorized direct publication of the unresolved findings. They were
+published and read back for exact-body verification as
+[issue #49](https://github.com/gaidandawang-afk/stackoverflow/issues/49), with
+`symptom-only` and `blocker` labels. The issue explicitly separates confirmed
+wait behavior from missing failing-check inputs and unimplemented candidate
+solutions; it includes both five-run effective-code campaigns.
+
+At `340fc981c2`, the diff against `898e5d677c` spans six files (+162/-9).
+The functional extraction consists only of the 17-line post-MLP loss predicate
+in `scheduler_components/dp_attn.py` and the recorder-preservation edit in
+`model_executor/model_runner.py` (+3/-7). Other hunks are diagnostic logging,
+MLP position/membership sampling, the stalled-position thread, debugger ptrace
+permission and the optional command-delay injection. No new consensus,
+collective-abort or dummy-forward implementation exists in this branch.
+The current debug branch and its artifacts remain preserved. This inventory is
+not a claim that the residual issue is solved or that a stripped production
+patch has already been tested.
+
 ## Historical reference
 
 [Issue #36](https://github.com/gaidandawang-afk/stackoverflow/issues/36) records
