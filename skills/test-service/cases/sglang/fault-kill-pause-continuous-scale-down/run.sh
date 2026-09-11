@@ -59,7 +59,7 @@ else
     "$SGLANG_FT_EP_NUM_REDUNDANT_EXPERTS"
 fi
 sg_write_rank_request "$request_dp0" 0 10
-sg_write_stream_rank_request "$stream_request_dp0" 0 64
+sg_write_stream_rank_request "$stream_request_dp0" 0 400
 
 sg_launch_dp4_ft pause "$port" "$log_path"
 server_pgid="$ST_LAST_PGID"

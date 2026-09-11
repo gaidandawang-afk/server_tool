@@ -43,7 +43,7 @@ mkdir -p "$run_dir"
 sg_prepare_dp4_runtime
 sg_write_rank_request "$request_dp0" 0 10
 sg_write_rank_request "$request_dp1" 1 10
-sg_write_stream_rank_request "$stream_request" 1 64
+sg_write_stream_rank_request "$stream_request" 1 400
 
 sg_launch_dp4_ft continue "$port" "$log_path"
 server_pgid="$ST_LAST_PGID"

@@ -682,7 +682,7 @@ PY
 sg_write_stream_rank_request() {
   local sg_request_path="$1"
   local sg_rank="$2"
-  local sg_max_tokens="${3:-64}"
+  local sg_max_tokens="${3:-400}"
   python3 - "$sg_request_path" "$sg_rank" "$sg_max_tokens" <<'PY'
 import json
 import sys

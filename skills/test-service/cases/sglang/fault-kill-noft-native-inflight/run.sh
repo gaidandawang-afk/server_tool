@@ -41,7 +41,7 @@ trap cleanup EXIT
 
 mkdir -p "$run_dir"
 sg_prepare_dp4_runtime
-sg_write_stream_rank_request "$stream_request" 0 64
+sg_write_stream_rank_request "$stream_request" 0 400
 sg_write_rank_request "$post_request" 0 10
 
 sg_launch_dp4_mooncake_noft "$port" "$log_path"
@@ -61,7 +61,7 @@ st_kill_owned_process "$server_pgid" "_TP1_EP" KILL kill_dp1_during_dp0_stream
 sg_capture_completed_stream_contract \
   "$stream_pid" "$stream_output" "$stream_error" \
   "$run_dir/stream-contract.json" "$run_dir/stream-final-response.json" \
-  190 64 native_dp0_stream_after_dp1_kill
+  190 400 native_dp0_stream_after_dp1_kill
 stream_pid=""
 st_assert_process_count "$server_pgid" "sglang::scheduler" 3 schedulers_after_kill
 sg_assert_log_contains \

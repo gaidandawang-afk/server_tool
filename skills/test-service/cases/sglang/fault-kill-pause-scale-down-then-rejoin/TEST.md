@@ -1,5 +1,8 @@
 # Whole-DP scale-down and complete node-group rejoin
 
+The fault-injection stream requests 400 output tokens to keep decode active
+through the kill gate; completion of this stream is not required.
+
 Applicable source branch: SGLang `codex/dev/ft-nohca` at
 clean local HEAD with the Mooncake branch and wheel selected by the profile.
 

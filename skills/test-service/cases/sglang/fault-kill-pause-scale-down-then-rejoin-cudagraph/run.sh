@@ -94,7 +94,7 @@ for rank in 0 1 2 3; do
     "${requests[$rank]}" "$rank" "$request_tokens" "$request_text"
   node_logs[$rank]="$SERVER_TOOL_OUTPUT_ROOT/node${rank}.log"
 done
-sg_write_stream_rank_request "$stream_request_dp0" 0 64 "$request_text"
+sg_write_stream_rank_request "$stream_request_dp0" 0 400 "$request_text"
 
 for node in 0 1 2 3; do
   sg_launch_dp4_ft_rejoin_node pause "$((base_port + node))" \

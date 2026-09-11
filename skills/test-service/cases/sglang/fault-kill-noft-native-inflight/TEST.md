@@ -17,11 +17,11 @@ without an FT apply operation, and the already-running DP0 stream must return a 
 1. Import the profile-selected kernel and Mooncake builds.
 2. Start four schedulers, confirm the FT status API returns HTTP 503, and complete one
    baseline inference.
-3. Start a 64-token stream on DP0 and observe positive DP0 decode progress.
+3. Start a 400-token stream on DP0 and observe positive DP0 decode progress.
 4. Kill scheduler DP1 and retain exactly three schedulers.
 5. Observe a survivor LinkManager health check report rank 1 as failed.
 6. Require the original DP0 stream to finish with curl rc 0, HTTP 200, a final
-   `finish_reason`, 64 completion tokens and 64 output IDs.
+   `finish_reason`, 400 completion tokens and 400 output IDs.
 7. Generate ten deterministic tokens on DP0 and match the registered oracle.
 8. Clean the owned process group and leave the source worktree clean.
 

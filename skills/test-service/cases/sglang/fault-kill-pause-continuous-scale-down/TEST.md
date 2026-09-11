@@ -1,5 +1,8 @@
 # Continuous scale-down to one surviving DP
 
+The fault-injection stream requests 400 output tokens to keep decode active
+through the kill gate; completion of this stream is not required.
+
 Validate three bounded kill/self-pause/scale-down rounds in one service lifetime. DP1, DP2
 and DP3 are removed sequentially; DP0 must resume and retain deterministic output after every
 round.

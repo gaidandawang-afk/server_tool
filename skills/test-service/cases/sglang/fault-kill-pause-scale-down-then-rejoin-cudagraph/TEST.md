@@ -1,5 +1,8 @@
 # Decode-only CUDA Graph in-flight kill, scale-down, and rejoin
 
+The fault-injection stream requests 400 output tokens to keep decode active
+through the kill gate; completion of this stream is not required.
+
 Diagnostic fork for this failure investigation: `codex/debug/ft-nohca-scale-timeouts`,
 derived from the selected `codex/dev/ft-nohca` HEAD. Run the unchanged contract
 with the isolated debug profile; instrumentation must not alter its pass criteria.
