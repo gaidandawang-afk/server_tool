@@ -3,6 +3,12 @@
 This is a diagnostic record, not a replacement for the branch validation report.
 The original two failures remain failures unless their original contract is rerun.
 
+Current fix status: the local post-MLP membership-loss pause check is implemented
+on the debug branch. The corrected static-kill contract passed two cold runs
+(35/35 each), including one with the original Mooncake wheel. The 400-token
+CUDA Graph in-flight/rejoin validation is recorded separately below. Historical
+"no fix" statements below describe the pre-fix investigation stages.
+
 ## Findings
 
 1. **Multi-rank scale-down: the configured control budget is too short for the
@@ -311,6 +317,41 @@ Artifacts are under `work/ft-nohca-scale-debug/artifacts/<run>/output`.
 The debug profile was then restored to the original Mooncake wheel from
 `mooncake-nightly-cu13-torch213/wheel-r2`, source `d727290c86e4c821a6fc4c22848ae5c0f269f4f5`,
 SHA-256 `2bba26627ee25372d07d6f15bd0f2407df0a6c447ad55bfbb55a828dbf9ac21e`.
+
+`static-mlppause-r3-original-wheel` also passed 35/35 at 01:24:39 UTC.
+DP0/DP2/DP3 all reported the MLP membership-loss exception at 01:24:21 and
+received scale-down with `paused=True`, MLP `(741, done)`. All three survivor
+precision checks, cleanup and source cleanliness passed. This establishes
+two cold successes for the static pause path, without a native Mooncake fix.
+
+`graph-mlppause-400-r1` uses the same SGLang fix and original Mooncake wheel.
+The stream was aborted at 81 completion tokens with `SchedulerFault` / status
+503 in its final SSE record, rather than completing the requested 400 tokens.
+At 01:26:28 UTC all survivors returned MLP 3379 with PG mask `[1,1,1,0]`,
+EP current/last `[1,1,1,1]`, and global tokens `[1,0,0,0]`. All self-paused
+through the new PG check. At 01:26:56 all three received scale-down with
+`paused=True` at `(3379, done)`; apply completed in 7.940 seconds at 01:27:04.
+Post-shrink DP0 generation and its registered precision oracle passed.
+
+The later rejoin stage exposed the previously unresolved automatic-EPLB hang
+with a more specific signal: replacement DP3 reset EP current/last to
+`[1,1,1,1]` at 01:27:48; after its first local request, at 01:27:50, current
+remained `[1,1,1,1]` but last became `[1,2,1,1]`. The last tensor retained
+the same pointer `132428895196160`. This makes `torch.equal` false while the
+membership-loss boolean test stays false; DP3 alone enters `force=False` EPLB
+and waits in its pre-barrier. The other ranks continue into MLP sync.
+Python source has no explicit assignment of 2 to the last mask. The writer
+has not been identified, so memory corruption or CUDA Graph buffer lifetime
+must remain hypotheses, not an established root cause. This does not invalidate
+the observed idle self-pause repair or establish complete rejoin correctness.
+
+The graph run finished FAIL at 01:30:17 UTC with 63/65 assertions. The failed
+behavioral gate is `recovered_dp3` (`curl_rc=52 HTTP=000`); `case_result` also
+fails. All four owned process-group cleanup gates and source cleanliness passed.
+Final inspection found ports 6290-6299 clear and each selected GPU with
+97,853 MiB available, recorded in `work/ft-nohca-scale-debug/mlppause-final-resources.json`.
+No additional cold runs were stacked after this distinct failure: the next
+rejoin experiment needs targeted evidence of the writer to the last-mask tensor.
 
 ## Successful code comparison and history
 
