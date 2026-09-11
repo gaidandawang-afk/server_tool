@@ -275,6 +275,43 @@ The final resource check found ports 6290-6299 clear and GPUs 1/2/3/5 each with
 97,853 MiB available; evidence is in
 `work/ft-nohca-scale-debug/membership-final-resources.json`.
 
+## Minimal local self-pause fix
+
+SGLang `00bcae5e09e8c1a6cc96a69e7c4a6b947f689bb1` adds a membership-loss
+check after MLP sync, under FT pause strategy. It compares the PG active mask
+with `ElasticEPState.last_active_ranks`, the installed EP topology, and raises
+`PG membership loss detected after MLP sync` for a newly lost participant.
+The existing scheduler exception handler enters self-pause; its paused loop
+skips scheduling/MLP sync. The fix does not copy PG state into EP, introduce
+rank broadcasts, coordinate pause commands, or change collective timeouts.
+After successful scale-down, the installed topology no longer includes the
+removed rank, so the same inactive PG entry does not cause another pause.
+
+The static case now requires all surviving ranks to become unhealthy before
+scale-down (server_tool `6129c0f`), replacing its old healthy-survivor assertion.
+The 400-token stream update is server_tool `ac82c15`; it does not alter the
+short deterministic precision requests.
+
+`static-mlppause-r1` failed before service startup with exit 127 because the
+local shared shell helper had CRLF line endings. Its Git blob already had LF;
+the working-tree scripts were normalized to LF without changing their content.
+This run provides no product validation.
+
+`static-mlppause-r2` passed all 35 assertions with the diagnostic Mooncake wheel:
+
+- 01:21:19 UTC: idle kill of DP1, PG fault reconciliation begins.
+- 01:21:49: DP0/DP2/DP3 report the new MLP membership-loss exception.
+- 01:21:50: status is unhealthy/dead/unhealthy/unhealthy. All three receive
+  scale-down with `paused=True`, at MLP `(767, done)`.
+- 01:21:57: all three finish EPLB and acknowledge scale-down.
+- 01:22:02: all three survivor output checks pass; no repeat pause on removed DP1.
+- 01:22:08: owned-process cleanup and source cleanliness pass.
+
+Artifacts are under `work/ft-nohca-scale-debug/artifacts/<run>/output`.
+The debug profile was then restored to the original Mooncake wheel from
+`mooncake-nightly-cu13-torch213/wheel-r2`, source `d727290c86e4c821a6fc4c22848ae5c0f269f4f5`,
+SHA-256 `2bba26627ee25372d07d6f15bd0f2407df0a6c447ad55bfbb55a828dbf9ac21e`.
+
 ## Successful code comparison and history
 
 The historical `60a8a34d51` full-suite success used DeepSeek, not this Qwen profile.
