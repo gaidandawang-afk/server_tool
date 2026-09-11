@@ -150,3 +150,21 @@ cold run. It does not establish elimination of the earlier repeated-dump race:
 with the explicit flag true, the scheduler's effective local-control decision
 was already true before removing the redundant FT condition. The old failure
 and this passing run must both remain in the evidence set.
+
+### Two additional cold repetitions requested by the user
+
+Both use unchanged source `b69c32005a8c5a6435549a2e8c3a177ac14ebf02`,
+the same explicit local-control flag, and the same recorder harness/configuration.
+Executed serially with independent artifacts and resource checks.
+
+| Run | Result | Evidence |
+| --- | --- | --- |
+| `recorder-explicit-local-r2` | FAIL, 41/42 reached assertions | Start and first dump pass (3840 counts). The second dump times out after 120 seconds, before kill/rejoin. At MLP 5493, DP1 is at `begin`, waiting in `mooncake_pg_1` op=2; DP0/2/3 are at `wait_mask`, waiting in `mooncake_pg_4` op=3. All active bits remain one and probes return `dead=0`. |
+| `recorder-explicit-local-r3` | PASS, 134/134 | Full static kill/rejoin, all manual recorder checks before and after recovery, four-rank periodic EPLB and metrics pass. Finished 09:04:25 UTC. |
+
+Both runs were cleaned; each `final-resources.json` confirms no owned recorder
+processes and no listeners on 6260-6269. The user required both additional runs
+to pass: that acceptance condition is **not met**. Across r1-r3 on this exact
+source/configuration there are two passes and one failure; this small sample
+is not a reliable failure-probability estimate. No further source changes or
+unrequested retries were made.
