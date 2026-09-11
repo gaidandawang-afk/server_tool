@@ -158,6 +158,12 @@ metrics/per-token mode or repeated live recovery.
 
 ### 5046ec38: necessary direction, incomplete semantic coverage
 
+**Superseded recommendation:** the later direct comparison against #30164's
+parent below establishes that broadcasting the source rank's static dispatch
+map was already the old recovery behavior. The rank-local recomputation proposal
+in this section is withdrawn for this restoration task; it was a proposed policy
+change, not a missing part of restoring the pre-#30164 contract.
+
 The elasticity-aware algorithm pads failed ranks' physical slots with zeros in
 `physical_to_logical_map`, while its logical candidate map excludes those slots.
 Rebuilding from physical-to-logical alone loses that exclusion and can dispatch
@@ -205,3 +211,74 @@ Output: `work/ft-nohca-scale-debug/recovery-semantics-cpu.txt`.
 The two prior static-kill cold passes remain evidence for the post-MLP self-pause
 fix on the debug branch (35/35 each). These changes have not been merged into
 `codex/dev/ft-nohca` by this task.
+
+## Direct baseline comparison requested by the user
+
+Exact baseline: `77d23a796e^` =
+`d28e35b1a1c71d9be28e958503de5d044c207864`, the parent of #30164.
+This comparison supersedes treating rank-local routing recomputation as a
+required recovery fix. No additional product change was made in this review.
+
+The baseline joiner recovery block was exactly these three operations:
+
+```python
+join_process_groups()
+broadcast_global_expert_location_metadata(
+    src_rank=get_healthy_expert_location_src_rank(
+        invoked_in_elastic_ep_rejoin_path=True
+    )
+)
+ElasticEPStateManager.instance().reset()
+```
+
+It did not reconstruct the recorder, reset its statistics, or recompute a local
+static dispatch table. Baseline recorder initialization used `self.ps.tp_rank`;
+current fixed-topology Mooncake EP=TP initialization has the same rank value.
+
+| Behavior | Exact pre-#30164 baseline | Current 5046ec38 + fd74ecab2f |
+| --- | --- | --- |
+| Metadata object | Retained | Retained |
+| GPU fields | Broadcast physical map, logical candidates, valid counts, then optional static dispatch map | Same four fields in the same order |
+| Static dispatch | Source rank's map copied to peers | Same; do not add rank-local rebuilding |
+| Recorder on rejoin | Keep initialized recorder | Keep initialized recorder |
+| EP membership reset | After metadata broadcast | Same |
+| Contiguous GPU tensors | `.contiguous()` preserves existing objects | Require contiguous; broadcast existing objects |
+| Non-contiguous input | May allocate replacement storage | Raises instead of invalidating captured addresses |
+| CPU mirrors | Replace with `.cpu()` result | Copy into existing mirrors; same values |
+| Function return | Implicit None | Metadata object; recovery callers ignore it |
+
+The GPU contiguity guard and CPU mirror identity preservation are bounded
+differences in 5046ec38. They are not routing-policy changes. For contiguous
+metadata created by the current constructors, the broadcast behavior matches
+the old helper. The complete system is not claimed bit-for-bit identical.
+
+There is an important ordering distinction: in this exact parent, recovery was
+still in ModelRunner construction, but Scheduler already initialized pools,
+attention and graphs later. Thus copying the parent's call location literally
+would reintroduce the lifecycle ordering problem that #31744 fixes. Retain
+#31744's post-capture admission location, while restoring the three-operation
+recovery body above. The earlier April #15771 implementation placed recovery
+after its then-current initialization; that is not proof that the later July
+parent still captured before constructor return.
+
+On survivors the baseline sequence was `try_recover_ranks`, reset EPLB generator,
+metadata broadcast, EP state reset, then a random-seed object broadcast. The
+current recovery retains the first four operations. #31744 separately switched
+joiners to their configured seed and removed the unmatched recovery seed
+broadcast; this difference is not introduced by either 5046ec38 or fd74ecab2f.
+Do not restore only one side of that collective while restoring metadata logic.
+
+Validation command:
+`python work/ft-nohca-scale-debug/compare_pre30164_recovery.py`.
+It executed the exact old and current helper function bodies on CPU, with a
+mocked collective, for static-map-present and static-map-absent cases. Both
+versions used the same broadcast order, source/group, resulting field values,
+and preserved GPU-field tensor objects on contiguous inputs. The non-contiguous
+behavior difference was also explicitly checked. Output is preserved at
+`work/ft-nohca-scale-debug/pre30164-comparison.txt`. This establishes helper
+equivalence within those conditions, not another full distributed GPU pass.
+
+Final scope: retain 5046ec38's fixed-topology broadcast and fd74ecab2f's removal
+of post-capture recorder reconstruction; retain the separate scale path and
+#31744's necessary ordering correction. Do not add new recorder reset APIs,
+rank-local routing recomputation, or coordination mechanisms for this issue.
