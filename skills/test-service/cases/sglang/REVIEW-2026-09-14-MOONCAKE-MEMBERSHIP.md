@@ -1,5 +1,11 @@
 # Mooncake mask ownership and coordinator review
 
+For the complete no-forward detection/observation chain, shared-window semantics,
+application-phase limits and unresolved failure, see
+[the integration analysis](D:/Codex/tools/server_tool/skills/test-service/cases/sglang/ANALYSIS-2026-09-14-MOONCAKE-FT-INTEGRATION.md).
+The explicit-deactivate direction below is only a candidate, not a selected fix.
+Two observed windows do not mean one window is allocated to each failed rank.
+
 ## Pinned scope
 
 Read-only source review of `D:/Codex/repos/mooncake` branch
