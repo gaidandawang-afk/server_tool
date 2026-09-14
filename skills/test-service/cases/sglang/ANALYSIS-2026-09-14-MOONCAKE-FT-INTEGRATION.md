@@ -47,6 +47,47 @@ Mooncake 明确规定 PG tensor 只提供存储，内容由 coordinator 填充�
 
 ## 没有 forward 时，如何发现死亡、如何传到 SGLang
 
+### 本次无 RDMA 环境实际使用的 EP 路径
+
+本次运行的 EP 路径判断为 `Buffer._use_fallback == False`，即调用
+`self.runtime.dispatch/combine`，底层为 `MooncakeEpBuffer` 的 CUDA kernel，
+通信使用 CUDA IPC/P2P。这里“原生”仅指这版修改后的 C++/CUDA 路径，
+不表示使用 RDMA，也不表示未修改的上游实现。
+
+证据链如下：
+
+- SGLang `EPBuffer.get_ep_buffer` 导入的是
+  `mooncake.mooncake_ep_buffer.Buffer`，low_latency 模式创建该对象。
+- 双 rank 失败轮和两个确认成功轮均有四个进程的
+  `[EP] IBGDA unavailable, using P2P-only path` 日志。
+  这条初始化日志单独不能证明最终 fallback 值，需要继续检查 connect。
+- `Buffer.__init__` 最初按 `ibgda_disabled()` 设置 `_use_fallback`，但
+  `connect()` 交换 IPC handles 后，以 `runtime.use_fast_path()` 重新赋值。
+  `MooncakeEpBuffer::use_fast_path()` 在无 IBGDA 时检查
+  `p2p_transport_->allPeersAccessible()`；为假时必有
+  `IBGDA unavailable and P2P not fully accessible. Using fallback ...` 警告。
+  已检索本次双 rank 和诊断日志，没有这条警告或 IPC exchange failure。
+  因此双 rank 的最终分支由源码控制流和运行日志共同推断，日志未直接打印该 bool。
+- Graph rejoin 的 `node3-rejoin.log:34` 则直接打印
+  `Prepared deferred local EP fast path: fallback=False`。
+- 原始失败轮 `mooncake-transport.env` 为 `mode=mixed-nvlink`、
+  `MC_FORCE_TCP=1`、`MC_INTRANODE_NVLINK=1`，
+  `MOONCAKE_EP_FORCE_FALLBACK=<unset>`。TransferEngine 的 TCP/NVLink
+  组合配置不能等同于 Python EP `_use_fallback` 的选择。
+
+因此，本次 EP forward 的 `ElasticEPState.active_ranks` 传到
+`MooncakeEpBuffer::dispatch/combine`，再以 `active_ranks.data_ptr<int32_t>()`
+传入 kernel；kernel 超时可以直接执行 `active_ranks[src_rank] = 0`。
+Python fallback 中 `active_ranks.copy_(backend_active_ranks)` 是另一条分支，
+不能用它解释本次正常 EP forward 的更新来源。没有 forward 时则仍须分析
+PG 后台更新、MLP 检查和 FT 显式更新，不能假定 EP kernel 会自行执行。
+
+可复查位置：
+[Python 分支选择](D:/Codex/tools/server_tool/work/ft-c376-timing/coordinator-review/mooncake/mooncake-wheel/mooncake/mooncake_ep_buffer.py:325)、
+[C++ fast-path 条件](D:/Codex/tools/server_tool/work/ft-c376-timing/coordinator-review/mooncake/mooncake-ep/include/mooncake_ep_buffer.h:143)、
+[失败轮 P2P 日志](D:/Codex/tools/server_tool/work/ft-c376-validation/artifacts/double-r1-20260914/output/server.log:219)、
+[rejoin 明确分支日志](D:/Codex/tools/server_tool/work/ft-c376-validation/artifacts/graph-rejoin-r1-20260914/output/node3-rejoin.log:34)。
+
 “没有模型 forward”与“没有任何 collective”必须分开。
 
 ### Mooncake 独立的后台路径
