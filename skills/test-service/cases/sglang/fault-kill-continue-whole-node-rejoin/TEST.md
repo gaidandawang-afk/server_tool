@@ -20,7 +20,9 @@ mode, and require native Mooncake recovery to restore its route and registered o
 1. Start four independently owned node process groups, reach four healthy DP ranks, and
    complete one baseline inference.
 2. Kill the complete node3 process group; no node3 watchdog remains.
-3. Issue one survivor forward to trigger native Mooncake failure detection.
+3. Issue one survivor forward to trigger native Mooncake failure detection and require
+   HTTP 200 within 180 seconds. Keep the client connected through recovery; an early
+   client cancellation is a separate scenario and must not count as a successful trigger.
 4. Reach `0=healthy,1=healthy,2=healthy,3=dead`; keep one scheduler in each survivor group.
 5. Generate successfully on DP0, DP1 and DP2 to prove degraded survivor service.
 6. Restart the complete node3 process group with `--elastic-ep-rejoin`; require its Scheduler

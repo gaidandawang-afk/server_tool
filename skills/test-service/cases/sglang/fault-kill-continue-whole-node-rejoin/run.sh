@@ -69,9 +69,9 @@ st_http_json POST "http://127.0.0.1:${base_port}/generate" \
 
 st_kill_owned_pgid "${node_pgids[3]}" node3_process_group_killed 30
 node_pgids[3]=""
-sg_issue_generate_fault_trigger \
-  "$base_port" "$run_dir/fault-trigger-request.json" \
-  "$run_dir/fault-trigger-response.json" mooncake_fault_trigger
+st_http_json POST "http://127.0.0.1:${base_port}/generate" \
+  "$run_dir/fault-trigger-request.json" \
+  "$run_dir/fault-trigger-response.json" 200 mooncake_fault_trigger 180
 sg_wait_ft_status "$base_port" "$run_dir/status-degraded.json" \
   "0=healthy,1=healthy,2=healthy,3=dead" 120 status_degraded
 for node in 0 1 2; do
