@@ -232,6 +232,46 @@ CUDA Graph kill→缩容→rejoin，以及各 survivor 有界到达和完成恢�
 
 ## 可复查证据
 
+### 本轮已准备的诊断补丁及运行边界
+
+在原隔离 worktree `work/ft-c376-timing/source` 和分支
+`codex/debug/ft-c376-double-timing` 上提交 `42ac4d1688`。
+它在原 instrumentation-only 提交 `f5ac659dd6` 上增加日志，功能基线仍为 c376。
+该新提交尚未进行 GPU 运行，不能计为 c376 功能验证或修复成功。
+
+新增 `ft_diagnostics.py` 每 5 秒记录 scheduler 当前阶段、MLP 调用序号、
+是否 pause、FT request ID/目标，以及 TP/WORLD 的 `active_ranks_cpu` 和
+device/CPU `get_current_epoch()`。同一阶段超过 10 秒时记录 scheduler 线程的
+Python 栈。阶段标记区分 collective 调用、结果 D2H、成员检查、异常处理、
+FT handler、pre-barrier、EPLB 和 post-barrier。
+
+观察线程不读取/复制 CUDA tensor，不下发 collective 或成员变更。
+CPU 数组与 epoch 是分次采样，不是原子视图；MLP 序号是每进程 Python 调用序号，
+不是 Mooncake 内部 task ID。该补丁优先用于确定 120 秒反例的应用阻塞位置，
+不能单凭它证明底层 task 成员快照或 GPU mirror stream 的完整时序。
+周期日志与阶段标记仍可能影响线程调度，需保留无 instrumentation 的 c376 验证。
+
+本地检查通过：四个文件 AST 解析、诊断模块 CPU-only 模拟采样/阻塞栈/单次启动，
+以及移除新增诊断调用和 import 后三个修改文件的 AST 与 f5ac659dd6 完全相同。
+任务内检查脚本为 `work/ft-c376-timing/check_ft_diagnostics.py`；Git whitespace 检查通过。
+
+新检查发现 GPU 1/2/3/5 已有计算进程，分别为 PID
+3104303/3104228/3104304/3104298，每卡进程使用 27138 MiB，
+每卡可用 70710 MiB，GPU 利用率均为 100%。这些是检查当时的快照，不是持续保证。
+未操作这些进程，未启动新实验。按 server_tool 的共享 GPU 规则，
+本次共享运行需要明确授权；授权后仍须重新检查 GPU、端口、目录和进程。
+
+准备执行的原失败契约（单次、有界，不改变 pass criteria）：
+
+```powershell
+python skills/test-service/scripts/run-case.py --profile profiles/ft-c376-timing.local.env --case sglang/fault-kill-pause-double-scale-down --name phase-diag-r1-20260914 --timeout 900 --allow-busy-gpus
+```
+
+修复分支选择依赖证据：如果是一端已 pause、另一端仍等待下一轮 MLP，优先修正
+本地自行 pause 与共同退出旧调度阶段的衔接；如果存活调度器均到达恢复入口，
+但目标死亡集合尚未应用到相关 PG，则评估 FT 批量成员提案及其 ACK 条件。
+两种路径均保留当前 EPLB barriers；调小窗口不能替代上述正确性条件。
+
 运行命令、结果、原始 artifact 链接与时间明细见
 [计时报告](D:/Codex/tools/server_tool/skills/test-service/cases/sglang/DEBUG-2026-09-14-C376-DOUBLE-TIMING.md)。
 源码快照均从上述固定提交导出，保留原始行号：
