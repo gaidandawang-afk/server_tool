@@ -234,6 +234,11 @@ CUDA Graph kill→缩容→rejoin，以及各 survivor 有界到达和完成恢�
 
 ### 本轮已准备的诊断补丁及运行边界
 
+后续更新：用户已授权共享 GPU 诊断，42ac4d1688 在独立 profile ft-c376-phase
+完成 33/33 PASS。新成员采样证据、100.798 秒分解及 vLLM external 对照见
+[后续调查](D:/Codex/tools/server_tool/skills/test-service/cases/sglang/REVIEW-2026-09-14-VLLM-EXTERNAL-FT.md)。
+以下“未运行/待授权”保留为准备阶段记录，不代表当前状态。
+
 在原隔离 worktree `work/ft-c376-timing/source` 和分支
 `codex/debug/ft-c376-double-timing` 上提交 `42ac4d1688`。
 它在原 instrumentation-only 提交 `f5ac659dd6` 上增加日志，功能基线仍为 c376。
