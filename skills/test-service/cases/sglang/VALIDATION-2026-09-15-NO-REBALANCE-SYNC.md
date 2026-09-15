@@ -1,0 +1,37 @@
+# 删除故障 EPLB 前后同步的验证
+
+## 范围
+
+按用户要求，从 c376a181992426f915a2a08bfc7509e458df5119 创建独立分支 codex/debug/ft-c376-no-rebalance-sync，提交 f113912d893a3cf3a06a4afd03f839c652c72557。唯一变化是在 maybe_rebalance_after_rank_fault 中删除新增的 pg.sync_after_failure(device/cpu)、前置和后置 group.barrier，共 10 行。其他函数、mask 更新、force 语义保持不变。
+
+未带入日志补丁、Qwen 权重过滤或短协调窗口。Mooncake 仍为 d727290c86e4c821a6fc4c22848ae5c0f269f4f5、原始 30 秒协调窗口，wheel SHA256 2bba26627ee25372d07d6f15bd0f2407df0a6c447ad55bfbb55a828dbf9ac21e。未修改 Mooncake。原生用例保留已修正的 180 秒故障请求等待并要求 HTTP 200。
+
+## 结果
+
+| run | 场景 | 结果 | 首个失败 |
+| --- | --- | --- | --- |
+| continue-r1-20260915 | 原生 continue 整节点退出/rejoin | FAIL 30/32 | degraded_dp2：HTTP 503，routed_dp_rank=2 is not active |
+| double-r1-20260915 | FT 静态连续 kill DP1/2 后一次 scale_down | PASS 33/33 | 无；DP0/3 精度通过 |
+| continue-r2-20260915 | 原生失败用例相同配置冷启动复跑 | FAIL 30/32 | degraded_dp2：HTTP 503，routed_dp_rank=2 is not active |
+
+原生两轮故障触发请求均返回，后续 DP0/1 推理通过；DP2 路由不可用，尚未执行 node3 rejoin。这不是先前客户端 30 秒取消引起的 DPC AbortReq 广播阻塞。全部运行的所属进程清理断言通过。
+
+FT 一轮通过只说明该双 rank 用例在本轮能运行，不能外推其他 FT 场景或稳定通过概率；其 EPLB 自身耗时约 74.7 秒，不能把删除同步解释成已有加速证据。
+
+## 原生失败时间线（UTC）
+
+首轮：DP0/1 02:40:46 完成 EPLB，DP2 从该时刻开始全量重载，到 02:41:11 才完成；DP0 已在 02:40:56 重推 prefill。02:41:21 再次触发故障 EPLB，Tokenizer 记录 FT observed scheduler exception on rank 2。最终 DP2 显式路由返回 503。
+
+复跑：DP0/1 02:55:10 完成 EPLB，DP2 02:55:35 才完成；DP0 已在 02:55:20 重推。02:55:45 再次触发故障 EPLB并上报 rank 2 异常，最终在同一断言失败。
+
+两轮均显示没有后置 barrier 时，其他 rank 会在 DP2 重载结束前进入 forward，随后出现额外故障重平衡。这支持排查提前 forward 与恢复进度差的关系，但本次同时删除三处逻辑，不能独立证明是哪一处删除导致，也没有从空异常文本推断具体 EP 超时类型。测试清理后出现的连接断开和 syncAfterFailure 致命栈不作为原始失败证据。
+
+## 重现与 artifact
+
+profile 为 profiles/ft-c376-no-sync.local.env，源码 work/ft-c376-no-sync/source；远端任务 /data2/iws/tasks/ft-c376-no-sync，源码 /data2/iws/projects/ft-c376-no-sync，端口 6170–6179。GPU 1/2/3/5，每轮 preflight；既有 PID 3104303/3104228/3104304/3104298 各占 27138 MiB，保持不动。模型 Qwen3-30B-A3B-FP8，TP/DP/EP=4，128 冗余专家，mem=0.55，固定 seed，无 overlap/Graph。FT 控制/观察预算 120/180 秒。
+
+```powershell
+python skills/test-service/scripts/run-case.py --profile profiles/ft-c376-no-sync.local.env --case sglang/<case> --name <run> --timeout 1200 --allow-busy-gpus
+```
+
+case 分别为 fault-kill-continue-whole-node-rejoin、fault-kill-pause-double-scale-down。完整提交、命令、依赖和结果在 work/ft-c376-no-sync/artifacts/<run>/output/result.json，服务日志、请求响应、精度和清理断言也保存在同目录。测试删除提交已通过语法及 diff --check，未合入 codex/dev/ft-nohca。
