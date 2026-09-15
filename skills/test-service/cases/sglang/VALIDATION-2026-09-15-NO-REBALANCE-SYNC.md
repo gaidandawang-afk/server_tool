@@ -1,5 +1,20 @@
 # 删除故障 EPLB 前后同步的验证
 
+## 后续：过滤保留，协调窗口缩短为 5 秒，两轮冷启动
+
+按用户要求，在 8840164677 上仅 cherry-pick 窗口设置得到 577ad32283bf0733a5b0be8700c3cd3ed49b8bd9。初始化 WORLD PG 前调用 Mooncake 原有 set_fault_reconciliation_window_us(5_000_000)，仍删除 maybe_rebalance_after_rank_fault 中新增的两处 barrier 和 sync_after_failure，保留 Qwen 权重过滤。未修改 Mooncake 原生代码。
+
+| run | 完整结果 | 故障首请求 e2e | DP0 EPLB | DP2 EPLB |
+| --- | --- | --- | --- | --- |
+| window5-r1-20260915 | PASS 51/51 | 47.426 秒 | 29.570 秒 | 33.831 秒 |
+| window5-r2-20260915 | PASS 51/51 | 48.753 秒 | 29.845 秒 | 34.046 秒 |
+
+两轮均完成 kill、存活 DP 推理、整节点 rejoin、四 DP 精度和清理，没有出现 DP2 二次故障或 EPLB 前的 180 秒超时。窗口实际耗时：首轮 UTC 03:29:12.072103 → 03:29:17.080930，第二轮 03:38:40.332577 → 03:38:45.340943，均约 5.009 秒。窗口结束至进入 EPLB 仍约 10 秒；EPLB 权重通信约 30 秒，过滤后的 DP2 重载额外约 4.2 秒。相对此前同样删除同步、过滤但窗口 30 秒的成功轮 73.660 秒，首请求减少约 25–26 秒。
+
+结论仅限本次配置：5 秒原生协调窗口加 Qwen 过滤时，不依赖新增的 SGLang 同步也能连续两轮完成此用例。此前 30 秒窗口版本在 EPLB 前超时的根因仍未定位，本次未重现不能证明其已修复，亦不能将一次失败与两次成功归纳为真实概率或所有故障都只需固定等待。
+
+profile 为 ft-c376-no-sync-window5，远端 task/project 同名，端口 6150–6159，artifact 位于 work/ft-c376-no-sync-window5/artifacts/<run>/output。运行命令、测试契约和其他参数与下文相同。两轮各自 preflight 并保留既有 GPU 进程；源码依然仅在独立实验分支，未合入功能分支。
+
 ## 后续：仅增加 Qwen 缺失专家过滤
 
 用户随后要求在删除同步的版本上增加之前验证的 Qwen generate_weight_name_filter。将 8a26a82fb5 单独 cherry-pick 得到 88401646779223e9d183cbab6212a5b795833173；相对 c376 仅两个文件变化：删除同步 10 行、过滤函数增加 19 行。协调窗口仍是 30 秒，没有其他优化或 instrumentation。
