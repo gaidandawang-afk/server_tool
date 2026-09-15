@@ -1,5 +1,21 @@
 # 删除故障 EPLB 前后同步的验证
 
+## 后续：同配置追加 5 轮
+
+用户要求再测 5 轮。保持 577ad32283bf0733a5b0be8700c3cd3ed49b8bd9、5 秒窗口、Qwen 过滤及已删除的同步逻辑不变，使用同一 ft-c376-no-sync-window5 profile 串行冷启动。每轮独立 preflight、run、artifact，确认清理后启动下一轮；未修改参数或 oracle。
+
+| run | 结果 | 故障首请求 e2e |
+| --- | --- | --- |
+| window5-r3-20260915 | PASS 51/51 | 47.656 秒 |
+| window5-r4-20260915 | PASS 51/51 | 47.953 秒 |
+| window5-r5-20260915 | PASS 51/51 | 48.389 秒 |
+| window5-r6-20260915 | PASS 51/51 | 47.412 秒 |
+| window5-r7-20260915 | PASS 51/51 | 48.252 秒 |
+
+新增 5/5 完整通过，包含降级推理、native rejoin、四 DP 精度与清理。各轮 result.json 提交及 node0.log 的 5000000 us 设置均已核对。没有复现 EPLB 前超时或 DP2 二次故障；连同上次两轮，该配置累计 7/7 通过，观察到的失败为 0/7，不能解释为真实失败概率为零。此前 30 秒窗口的 EPLB 前失败原因仍未查明，不计入不同配置的 5 秒窗口统计。
+
+本批 UTC 04:32:25–04:53:59，完整 artifact 延续 work/ft-c376-no-sync-window5/artifacts/<run>/output，汇总 work/ft-c376-no-sync-window5/repeat5-results.json。未修改功能分支或 Mooncake 源码。
+
 ## 后续：过滤保留，协调窗口缩短为 5 秒，两轮冷启动
 
 按用户要求，在 8840164677 上仅 cherry-pick 窗口设置得到 577ad32283bf0733a5b0be8700c3cd3ed49b8bd9。初始化 WORLD PG 前调用 Mooncake 原有 set_fault_reconciliation_window_us(5_000_000)，仍删除 maybe_rebalance_after_rank_fault 中新增的两处 barrier 和 sync_after_failure，保留 Qwen 权重过滤。未修改 Mooncake 原生代码。
