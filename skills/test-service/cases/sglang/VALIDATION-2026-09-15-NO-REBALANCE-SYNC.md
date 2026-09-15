@@ -1,5 +1,18 @@
 # 删除故障 EPLB 前后同步的验证
 
+## 后续：仅增加 Qwen 缺失专家过滤
+
+用户随后要求在删除同步的版本上增加之前验证的 Qwen generate_weight_name_filter。将 8a26a82fb5 单独 cherry-pick 得到 88401646779223e9d183cbab6212a5b795833173；相对 c376 仅两个文件变化：删除同步 10 行、过滤函数增加 19 行。协调窗口仍是 30 秒，没有其他优化或 instrumentation。
+
+| run | 结果 | 说明 |
+| --- | --- | --- |
+| filter-continue-r1-20260915 | FAIL 23/25 | 故障首请求 180 秒超时，三个存活节点均无 rebalance start；尚未检验到过滤路径 |
+| filter-continue-r2-20260915 | PASS 51/51 | 原配置冷启动复跑，降级推理、整节点 rejoin、四个 DP 精度均通过 |
+
+成功轮 UTC 03:18:40 进入 EPLB，DP0/1 在 03:19:09 完成（29.675 秒），DP2 在 03:19:13 完成（33.876 秒），重载造成的差距缩至约 4.2 秒。这轮未重现此前 DP2 路由失效，说明过滤后删除同步的组合可以完成该场景；不能据一轮成功认定同步可普遍删除。首轮的 EPLB 前超时原因尚未定位，不能归因于过滤无效，也不与此前重载后失败混算。
+
+运行 profile 为 ft-c376-no-sync-filter，独立任务/项目目录同名，端口 6160–6169，artifact 位于 work/ft-c376-no-sync-filter/artifacts/<run>/output。实际源码仍位于 work/ft-c376-no-sync/source 的隔离分支。首次尝试复用旧 profile 被工具因远端固定提交不匹配而拒绝，未启动服务；随后使用新 profile 完成上述两轮。两轮清理断言均通过，未修改功能分支。
+
 ## 范围
 
 按用户要求，从 c376a181992426f915a2a08bfc7509e458df5119 创建独立分支 codex/debug/ft-c376-no-rebalance-sync，提交 f113912d893a3cf3a06a4afd03f839c652c72557。唯一变化是在 maybe_rebalance_after_rank_fault 中删除新增的 pg.sync_after_failure(device/cpu)、前置和后置 group.barrier，共 10 行。其他函数、mask 更新、force 语义保持不变。
