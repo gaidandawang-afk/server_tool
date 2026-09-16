@@ -6,6 +6,10 @@ through the kill gate; completion of this stream is not required.
 Applicable source branch: SGLang `codex/dev/ft-nohca` at
 clean local HEAD with the Mooncake branch and wheel selected by the profile.
 
+The same gates apply to its `codex/debug/ft-local-ctrl-off` ablation branch.
+Verify `local_ctrl=False` in the effective startup configuration on all nodes,
+including the replacement node; retain the base branch as the matched control.
+
 Validate the Mooncake Elastic EP FT source branch, kernel and Mooncake roots selected by the
 task profile. One bounded cold pass is sufficient for a branch-usability round; every new
 source HEAD requires fresh validation.
