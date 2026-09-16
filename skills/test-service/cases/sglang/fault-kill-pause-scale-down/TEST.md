@@ -5,6 +5,11 @@ with the local MLP membership-loss pause fix) with the kernel and Mooncake roots
 task profile. Run cold twice for stability
 campaigns; one cold run is sufficient for a branch-usability validation round.
 
+For local-control ablation, also run these unchanged gates on
+`codex/debug/ft-local-ctrl-off` and its `codex/dev/ft-nohca` base. Confirm
+`FT control ablation: local_ctrl=False step=4` in the ablation log; a failure
+shared with the base is not evidence against disabling local control.
+
 ```powershell
 python skills\test-service\scripts\run-case.py `
   --profile profiles\<profile>.local.env `
