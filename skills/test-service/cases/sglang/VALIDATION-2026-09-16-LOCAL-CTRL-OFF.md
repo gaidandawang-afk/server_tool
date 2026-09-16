@@ -145,3 +145,82 @@ were preserved. All four runs passed owned-process cleanup and source cleanlines
 The experience pool was read after the failure; no entries were added or voted on.
 No repair or stable-repeat claim is made. Multi-fault sequences, CUDA Graph,
 overlap, other models and performance remain outside this follow-up.
+
+## PG-state / rank-progress diagnostic reruns
+
+The user requested a rerun to test whether divergent Mooncake PG state caused
+rank-progress divergence and deadlock. Three bounded diagnostic runs narrowed
+the failure to exhausted control-phase time while weight transfer still advanced.
+
+Source branch `codex/debug/ft-tp2-pg-trace` derives from the local-control-off
+experiment. `a0dbb60b8e` adds command receipt, host-side PG peer-state and EPLB
+stage logs. `dca8d96d189c2b74c6d80899e10db11da9fe0ae8` additionally records
+per-layer progress, first-layer P2P submission/waits and in-process stack dumps.
+The Mooncake wheel, model, GPU selection and original case remain unchanged.
+No additional CUDA synchronization, PG mutation or recovery call was introduced.
+Logging and stack sampling can affect timing; this is diagnostic evidence, not
+an instrumentation-free latency benchmark.
+
+| Run | Source | Control / observation timeout | Result |
+| --- | --- | --- | --- |
+| `tp2-pg-trace-r1` | `a0dbb60b8e` | 60 / 90 seconds | 22/24, same completion timeout |
+| `tp2-pg-trace-r2` | `dca8d96d18` | 60 / 90 seconds | 22/24, still advancing at timeout |
+| `tp2-pg-long-r1` | `dca8d96d18` | 180 / 210 seconds | 32/32 PASS, including precision |
+
+The first trace shows both surviving global ranks receiving the same scale-down
+mask `[True, True, False, False]`. Before and after the existing failure-sync and
+pre-EPLB barrier, and through statistics/layout/weight-update entry, observed
+WORLD/TP CPU/device peer views match across ranks: `[True, True, False, False]`,
+synced count 2, EP CPU mask `[1,1,0,0]`. Both pass initial CUDA synchronization,
+statistics reduction, and layout calculation. External py-spy attachment failed
+with permission denied; those failures are saved in `work/ft-tp2-pg-trace/stacks-r1/`.
+
+The second trace proves forward progress: request acceptance at 08:45:20 UTC,
+command receipt by both survivors at 08:46:16, both completing layer 10 and entering
+layer 11 at 08:46:25, when the original FT command deadline terminates the service.
+This is not a trace of ranks remaining stuck at different layers.
+
+The longer observation run uses the exact same instrumented source:
+
+- 08:50:21 UTC: scale-down accepted.
+- 08:51:17: both survivors receive the command and enter weight update with
+  matching peer views and masks.
+- Both progress through all layers 0-47; layer exits record no missing experts.
+- 08:51:57: both return from EPLB (`40.200s` and `40.201s`) and the FT command.
+- 08:52:01: survivor generation returns HTTP 200 and matches its pre-fault tokens.
+- 08:52:07: run succeeds with 32/32 assertions and owned-process cleanup.
+
+Periodic in-process stacks include `expert_location_updater.py::_execute_p2p_ops`
+at `req.wait()`. Their `Timeout (0:00:10)!` headers are diagnostic timer dumps,
+not service failures; intervening layer-completion logs prove those waits advance.
+Acceptance-to-completion is approximately 96 seconds: about 56 seconds before
+command receipt, then 40 seconds of EPLB. The first interval includes fault
+convergence and scheduler/control delivery and is not further causally separated
+by this instrumentation. `_send_command_collect` starts its own deadline after
+the whole-DP shutdown stage, so the full 96 seconds must not be called its exact
+duration.
+
+Conclusion: this reproduced failure is consistent with a control-time budget
+expiring during continuing recovery, and does not support the proposed divergent
+PG-membership / rank-progress deadlock. Native internal sequence/epoch details
+were not instrumented, so this is not a proof that every internal PG state was
+identical at every instant. The extended-timeout run is one diagnostic success;
+no permanent timeout default or recovery behavior was changed, and no general
+stability/fix claim is made.
+
+Run commands use the unchanged `sglang/fault-tpgt1-whole-dp-shutdown` case through
+`skills/test-service/scripts/run-case.py`, with `--allow-busy-gpus`; outer timeout
+600 seconds for the first two runs, 900 for the last. Profiles and local evidence:
+
+- `profiles/ft-tp2-pg-trace.local.env`,
+  `work/ft-tp2-pg-trace/artifacts/tp2-pg-trace-r1/`.
+- `profiles/ft-tp2-pg-trace2.local.env`,
+  `work/ft-tp2-pg-trace2/artifacts/tp2-pg-trace-r2/`.
+- `profiles/ft-tp2-pg-long.local.env`,
+  `work/ft-tp2-pg-long/artifacts/tp2-pg-long-r1/`.
+
+Remote evidence remains under each matching `/data2/iws/tasks/<profile>/runs/<run>/`.
+Final resource evidence is `work/ft-tp2-pg-long/final-resources.json`: no SGLang
+processes or task-port listeners, selected GPUs back to 70,710 MiB free with the
+pre-existing compute processes preserved. All source/worktrees and artifacts are
+retained. No experience-pool changes or external publication were performed.
