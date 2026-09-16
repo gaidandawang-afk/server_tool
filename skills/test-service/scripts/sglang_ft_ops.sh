@@ -166,9 +166,11 @@ sg_launch_ft() {
   local sg_dispatch_algorithm="${SGLANG_FT_EP_DISPATCH_ALGORITHM:-dynamic}"
   local sg_deterministic="${SGLANG_FT_DETERMINISTIC_INFERENCE:-1}"
   local sg_overlap_schedule="${SGLANG_FT_OVERLAP_SCHEDULE:-0}"
+  local sg_two_batch_overlap="${SGLANG_FT_TWO_BATCH_OVERLAP:-0}"
   local sg_random_seed="${SGLANG_FT_RANDOM_SEED:-}"
   local -a sg_deterministic_args=()
   local -a sg_overlap_args=()
+  local -a sg_tbo_args=()
   local -a sg_random_seed_args=()
   case "$sg_strategy" in
     pause|continue) ;;
@@ -213,6 +215,15 @@ sg_launch_ft() {
     fi
     sg_random_seed_args+=(--random-seed "$sg_random_seed")
   fi
+
+  case "$sg_two_batch_overlap" in
+    0) ;;
+    1)
+      test "$sg_overlap_schedule" = 1
+      sg_tbo_args+=(--enable-two-batch-overlap)
+      ;;
+    *) st_assert launch_two_batch_overlap false "0|1" "$sg_two_batch_overlap"; return 1 ;;
+  esac
 
   if [[ -n "$sg_fault_ranks" ]]; then
     : "${sg_trigger_file:?recoverable fault trigger file is required}"
@@ -260,6 +271,7 @@ sg_launch_ft() {
     "${sg_random_seed_args[@]}" \
     "${sg_deterministic_args[@]}" \
     "${sg_overlap_args[@]}" \
+    "${sg_tbo_args[@]}" \
     --disable-cuda-graph \
     --disable-piecewise-cuda-graph \
     --skip-server-warmup \
