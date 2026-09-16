@@ -3,6 +3,11 @@
 Apply to SGLang branch `codex/dev/ft-nohca`; revalidate its exact selected HEAD. Run two bounded cold repetitions for
 stability campaigns; one cold run is sufficient for a branch-usability validation round.
 
+Also apply unchanged gates to `codex/debug/ft-local-ctrl-off`, derived from
+`codex/dev/ft-nohca`, for the local-control ablation. Confirm the service log
+reports `FT control ablation: local_ctrl=False step=4` before interpreting
+the result; compare with the base branch using the same dependencies and model.
+
 ```powershell
 python skills\test-service\scripts\run-case.py `
   --profile profiles\<profile>.local.env `
