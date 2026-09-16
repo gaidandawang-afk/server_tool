@@ -6,6 +6,10 @@ through the kill gate; completion of this stream is not required.
 Applicable source branch: SGLang `codex/dev/ft-nohca` at
 clean local HEAD with the Mooncake branch and wheel selected by the profile.
 
+Also applicable to SGLang `fault-tolerance`: use three independent cold runs
+for the branch regression campaign, preserving every outcome and reporting
+passed runs out of three. The ordered gates and precision criteria below are unchanged.
+
 The same gates apply to its `codex/debug/ft-local-ctrl-off` ablation branch.
 Verify `local_ctrl=False` in the effective startup configuration on all nodes,
 including the replacement node; retain the base branch as the matched control.
