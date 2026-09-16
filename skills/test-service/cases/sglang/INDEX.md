@@ -1,5 +1,12 @@
 # SGLang self-pause and whole-DP FT case index
 
+**2026-09-16 campaign applicability:** all sixteen active contracts below also
+apply to SGLang `fault-tolerance` at its clean local HEAD. Run each contract in
+three independent cold rounds; run both overlap variants of exception scale-down
+in every round (51 executions for 48 case-round outcomes). The three continuous
+scale-down runs jointly satisfy its three-cold-run gate. Preserve all failures;
+report results per case, round and configuration without weakening existing gates.
+
 **Current campaign (2026-09-10 UTC, completed 2026-09-11 Asia/Shanghai):**
 SGLang `codex/dev/ft-nohca` at `898e5d677c`, Qwen FP8/DeepGEMM, GPU 1,2,3,5.
 All 16 contracts were exercised serially across 19 cold runs: **17 PASS, 2 FAIL**,

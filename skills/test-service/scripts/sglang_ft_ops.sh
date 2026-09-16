@@ -273,7 +273,7 @@ sg_launch_ft() {
     "${sg_overlap_args[@]}" \
     "${sg_tbo_args[@]}" \
     --disable-cuda-graph \
-    --disable-piecewise-cuda-graph \
+    --cuda-graph-backend-prefill disabled \
     --skip-server-warmup \
     --enable-fault-tolerance \
     --fault-tolerance-on-error-strategy "$sg_strategy" \
@@ -363,7 +363,7 @@ sg_launch_dp4_ft_rejoin_node() {
   fi
   case "$sg_cuda_graph_mode" in
     disabled)
-      sg_cuda_graph_args+=(--disable-cuda-graph --disable-piecewise-cuda-graph)
+      sg_cuda_graph_args+=(--disable-cuda-graph --cuda-graph-backend-prefill disabled)
       ;;
     decode-only)
       sg_cuda_graph_args+=(
@@ -494,7 +494,7 @@ sg_launch_dp4_mooncake_noft() {
     "${sg_deterministic_args[@]}" \
     --disable-overlap-schedule \
     --disable-cuda-graph \
-    --disable-piecewise-cuda-graph \
+    --cuda-graph-backend-prefill disabled \
     --skip-server-warmup
 }
 
