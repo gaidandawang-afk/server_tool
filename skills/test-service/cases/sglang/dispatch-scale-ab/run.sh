@@ -33,7 +33,7 @@ export SGLANG_FT_OVERLAP_SCHEDULE=0
 export SGLANG_FT_CONTROL_PHASE_TIMEOUT_SEC=180
 export SGLANG_FT_CONTROL_WAIT_TIMEOUT_SEC=210
 sg_prepare_dp4_runtime
-sg_launch_dp4_ft continue "$port" "$log_path"
+sg_launch_dp4_ft pause "$port" "$log_path"
 server_pgid="$ST_LAST_PGID"
 st_wait_http_ready "$port" 240
 sg_wait_ft_status "$port" "$run_dir/initial.json" "0=healthy,1=healthy,2=healthy,3=healthy" 60 initial
@@ -42,6 +42,9 @@ if python3 "$SERVER_TOOL_INPUT_ROOT/assets/dispatch_scale.py" "$port" "$SERVER_T
   st_assert before_requests true valid valid
 else st_assert before_requests false valid failed; fi
 eplb_before="$(sg_log_count "$log_path" '\[EPLBManager\] rebalance end')"
+st_kill_owned_process "$server_pgid" "_TP1_EP" KILL kill_dp1
+sg_wait_ft_status "$port" "$run_dir/incident.json" \
+  "0=unhealthy,1=dead,2=unhealthy,3=unhealthy" 120 incident
 sg_apply_scale_down "$port" 1 "$run_dir/scale-request.json" "$run_dir/scale-response.json" \
   "$run_dir/scaled.json" "0=healthy,1=dead,2=healthy,3=healthy" 210 shrink
 sg_assert_log_count_increased "$log_path" '\[EPLBManager\] rebalance end' "$eplb_before" forced_eplb

@@ -7,7 +7,11 @@ TP=DP=EP=4, Mooncake, deterministic inference, overlap/graphs disabled.
 
 Check resolved EPLB=elasticity_aware and dispatch matches the requested mode.
 Require initial four healthy schedulers. Collect three fixed prompts on each
-surviving rank 0,2,3, twice sequentially, before and after healthy scale_down(1).
+surviving rank 0,2,3, twice sequentially, before and after scale_down(1).
+Use FT pause: after the pre-fault measurements, kill only the owned DP1
+scheduler and require 0/2/3 unhealthy, 1 dead before scale-down. The initial
+healthy-shrink attempt was rejected by the FT incident precondition and remains
+a failed artifact; it is not a dispatch failure.
 Use greedy 16-token completions and preserve token logprobs and top-5 candidates.
 Require HTTP 200, finite scores, no aborted generations. Require control HTTP
 202, matching request id, survivor health, three schedulers, and forced EPLB.
