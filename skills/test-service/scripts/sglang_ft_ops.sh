@@ -172,6 +172,10 @@ sg_launch_ft() {
   local -a sg_overlap_args=()
   local -a sg_tbo_args=()
   local -a sg_random_seed_args=()
+  local -a sg_eplb_args=()
+  if [[ "${SGLANG_FT_EPLB_ALGORITHM:-elasticity_aware}" != omit ]]; then
+    sg_eplb_args+=(--eplb-algorithm "${SGLANG_FT_EPLB_ALGORITHM:-elasticity_aware}")
+  fi
   case "$sg_strategy" in
     pause|continue) ;;
     *)
@@ -254,7 +258,7 @@ sg_launch_ft() {
     --moe-dense-tp-size 1 \
     --moe-a2a-backend mooncake \
     --enable-eplb \
-    --eplb-algorithm elasticity_aware \
+    "${sg_eplb_args[@]}" \
     --ep-dispatch-algorithm "$sg_dispatch_algorithm" \
     --ep-num-redundant-experts "$sg_redundant_experts" \
     --elastic-ep-backend mooncake \
