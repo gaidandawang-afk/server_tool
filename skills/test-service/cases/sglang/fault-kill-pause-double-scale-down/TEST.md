@@ -9,17 +9,17 @@ with one `scale_down([1,2])` operation.
 
 ## Applicability
 
-- Source branch: `codex/dev/ft-nohca`; revalidate its exact selected HEAD
+- Source branches: `fault-tolerance-fix` and `codex/dev/ft-nohca` with MLP membership-loss self-pause; revalidate the selected HEAD
 - TP=4, DP=4, EP=4 on four profile-selected GPUs
 - Repetition for branch-usability validation: one cold run
 
 ## Ordered gates
 
 1. Start TP=4, DP=4, EP=4 with four healthy schedulers and complete one baseline inference.
-2. Kill idle DP1, then reach `healthy,dead,healthy,healthy`; admission is closed without a
-   survivor forward exception.
+2. Kill idle DP1, then reach `unhealthy,dead,unhealthy,unhealthy`; MLP membership-loss
+   detection must self-pause every survivor without an additional generation request.
 3. While the incident remains active, kill DP2.
-4. Reach `healthy,dead,dead,healthy` with two schedulers and prove admission returns HTTP 503.
+4. Reach `unhealthy,dead,dead,unhealthy` with two schedulers and prove admission returns HTTP 503.
 5. Submit one multi-rank scale-down for DP1 and DP2, require HTTP 202 with the matching
    request ID, then poll the full engine topology.
 6. Require a new forced-EPLB log as the asynchronous completion barrier, then remain

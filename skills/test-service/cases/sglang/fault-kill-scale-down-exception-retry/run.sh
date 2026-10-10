@@ -57,7 +57,7 @@ sg_assert_known_output_ids \
 
 st_kill_owned_process "$server_pgid" "_TP1_EP" KILL kill_dp1
 sg_wait_ft_status "$port" "$run_dir/status-scale-down-incident.json" \
-  "0=healthy,1=dead,2=healthy,3=healthy" 120 scale_down_incident
+  "0=unhealthy,1=dead,2=unhealthy,3=unhealthy" 120 scale_down_incident
 st_assert_process_count "$server_pgid" "sglang::scheduler" 3 schedulers_after_kill
 st_http_json POST "http://127.0.0.1:${port}/generate" \
   "${requests[0]}" "$run_dir/scale-down-admission-closed.json" 503 \

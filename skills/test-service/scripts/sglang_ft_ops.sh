@@ -334,7 +334,7 @@ sg_launch_dp4_ft_rejoin_node() {
   case "$sg_rejoin" in
     0) ;;
     1)
-      sg_rejoin_args+=(--elastic-ep-rejoin)
+      sg_rejoin_args+=(--elastic-ep-join-mode recover)
       sg_warmup_args+=(--skip-server-warmup)
       sg_process_env+=(env SGLANG_MOONCAKE_REJOIN_TRACE=1)
       ;;

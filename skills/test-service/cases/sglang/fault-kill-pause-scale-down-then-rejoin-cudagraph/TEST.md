@@ -7,7 +7,8 @@ Diagnostic fork for this failure investigation: `codex/debug/ft-nohca-scale-time
 derived from the selected `codex/dev/ft-nohca` HEAD. Run the unchanged contract
 with the isolated debug profile; instrumentation must not alter its pass criteria.
 
-Applicable source branch: SGLang `codex/dev/ft-nohca` at clean
+Applicable source branches: SGLang `fault-tolerance-fix` and `codex/dev/ft-nohca` with
+`--elastic-ep-join-mode recover`, at clean
 local HEAD with the Mooncake branch and wheel selected by the profile. The
 Mooncake source must include the deferred-recovery CUDA Graph compatibility
 changes under validation.

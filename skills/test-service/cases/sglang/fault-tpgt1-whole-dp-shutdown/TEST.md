@@ -2,7 +2,7 @@
 
 ## Applicability
 
-- Source branch: `codex/dev/ft-nohca`; revalidate its exact selected HEAD
+- Source branches: `fault-tolerance-fix` and `codex/dev/ft-nohca` with MLP membership-loss self-pause; revalidate the selected HEAD
 - TP=4, DP=2, EP=4 on the four profile-selected GPUs
 - Attention TP=2, so each routed DP owns two global Scheduler siblings
 - Fault tolerance strategy: `pause`
@@ -14,8 +14,8 @@
 2. Generate bounded baselines successfully on DP0 and DP1. Their sampled token sequences are
    not required to match because the two routed DP groups have distinct deterministic RNG streams.
 3. Record global rank 3, then externally kill global rank 2 in the same DP1 block.
-4. Reach `0=healthy,1=dead`, retain rank 3 only as a pre-apply sibling, and prove admission
-   is closed with HTTP 503.
+4. Require DP0 to self-pause at `0=unhealthy,1=dead`, retain rank 3 only as a pre-apply
+   sibling, and prove admission is closed with HTTP 503.
 5. Submit `scale_down([1])`, require HTTP 202 with the matching request ID, then poll the full
    engine topology.
 6. Require the whole-DP shutdown barrier to remove both global ranks 2 and 3, leaving exactly

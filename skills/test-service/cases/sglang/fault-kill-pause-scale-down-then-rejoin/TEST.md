@@ -3,7 +3,8 @@
 The fault-injection stream requests 400 output tokens to keep decode active
 through the kill gate; completion of this stream is not required.
 
-Applicable source branch: SGLang `codex/dev/ft-nohca` at
+Applicable source branches: SGLang `fault-tolerance-fix` and `codex/dev/ft-nohca` with
+`--elastic-ep-join-mode recover`, at
 clean local HEAD with the Mooncake branch and wheel selected by the profile.
 
 Also applicable to SGLang `fault-tolerance`: use three independent cold runs
@@ -33,7 +34,7 @@ python skills\test-service\scripts\run-case.py `
 - Mooncake transport selected by `SGLANG_FT_MOONCAKE_TRANSPORT_MODE`; the
   `tcp-fallback` mode must log TCP-only startup and no intra-node NVLink transport
 - Pause strategy, static expert placement, deterministic inference
-- Native `--elastic-ep-rejoin`; no DP-scoped respawn or joiner
+- Native `--elastic-ep-join-mode recover`; no DP-scoped respawn or joiner
 
 The default uses the registered ten-token request. Diagnostic variants may select the
 existing dispatch, deterministic, request-style, token-count, and random-seed profile inputs,

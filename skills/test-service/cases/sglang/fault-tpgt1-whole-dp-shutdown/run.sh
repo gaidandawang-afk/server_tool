@@ -61,7 +61,7 @@ else
 fi
 sg_kill_scheduler_global_rank "$server_pgid" 2 global_rank2_dp1
 sg_wait_ft_status "$port" "$run_dir/status-incident.json" \
-  "0=healthy,1=dead" 120 status_dp1_dead
+  "0=unhealthy,1=dead" 120 status_dp1_dead
 st_assert_process_count "$server_pgid" "sglang::scheduler" 3 schedulers_after_kill
 rank3_before_apply="$(sg_find_scheduler_pid_by_global_rank "$server_pgid" 3)"
 if [[ "$rank3_before_apply" == "$rank3_pid" ]]; then

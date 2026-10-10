@@ -7,7 +7,7 @@ mode, and require native Mooncake recovery to restore its route and registered o
 
 ## Applicability
 
-- Source branch: `codex/dev/ft-nohca`; revalidate its exact selected HEAD
+- Source branches: `fault-tolerance-fix` and `codex/dev/ft-nohca` with `--elastic-ep-join-mode recover`; revalidate the selected HEAD
 - TP=4, DP=4, EP=4, NNODES=4 with one profile-selected GPU per logical node
 - Static EP dispatch, deterministic inference, and a profile-selected redundancy count with
   enough physical expert slots to survive one DP loss
@@ -25,7 +25,7 @@ mode, and require native Mooncake recovery to restore its route and registered o
    client cancellation is a separate scenario and must not count as a successful trigger.
 4. Reach `0=healthy,1=healthy,2=healthy,3=dead`; keep one scheduler in each survivor group.
 5. Generate successfully on DP0, DP1 and DP2 to prove degraded survivor service.
-6. Restart the complete node3 process group with `--elastic-ep-rejoin`; require its Scheduler
+6. Restart the complete node3 process group with `--elastic-ep-join-mode recover`; require its Scheduler
    process to exist while DP3 remains `dead` and its route remains closed with HTTP 503.
 7. Route serialized survivor forwards to DP0. After each request returns, check for rank 3
    recovery; if it is not complete, wait 10 seconds before retrying within the bounded Elastic
