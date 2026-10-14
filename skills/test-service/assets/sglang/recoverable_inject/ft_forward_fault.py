@@ -24,7 +24,9 @@ def resolve_model_runner_rank(model_runner):
     if tp_rank is None and parallel_state is not None:
         tp_rank = getattr(parallel_state, "tp_rank", None)
     if tp_rank is None:
-        raise AttributeError("ModelRunner has no DP or TP rank metadata")
+        from sglang.srt.runtime_context import get_parallel
+
+        return get_parallel().dp_rank
     return tp_rank
 
 
@@ -99,6 +101,10 @@ def patch_forward(module):
 
             fault_flag = torch.tensor([int(local_trigger)], dtype=torch.int32)
             tp_group = getattr(self, "tp_group", None)
+            if tp_group is None:
+                from sglang.srt.runtime_context import get_parallel
+
+                tp_group = get_parallel().tp_group
             if tp_group is not None and tp_group.world_size > 1:
                 dist.all_reduce(
                     fault_flag,

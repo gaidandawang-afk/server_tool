@@ -158,6 +158,25 @@ class SGLangCaseContractTests(unittest.TestCase):
             9,
         )
 
+    def test_recoverable_fault_rank_supports_runtime_context(self):
+        import sys
+
+        sys.path.insert(0, str(RECOVERABLE_INJECT_ROOT))
+        try:
+            import ft_forward_fault
+        finally:
+            sys.path.remove(str(RECOVERABLE_INJECT_ROOT))
+
+        context = SimpleNamespace(
+            get_parallel=lambda: SimpleNamespace(dp_rank=3, tp_rank=7)
+        )
+        with mock.patch.dict(
+            sys.modules, {"sglang.srt.runtime_context": context}
+        ):
+            self.assertEqual(
+                ft_forward_fault.resolve_model_runner_rank(SimpleNamespace()), 3
+            )
+
     def test_local_only_fault_injection_is_explicit_opt_in(self):
         import sys
 
