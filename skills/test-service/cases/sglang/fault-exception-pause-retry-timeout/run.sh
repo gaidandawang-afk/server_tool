@@ -72,5 +72,5 @@ st_assert_process_count "$server_pgid" "sglang::scheduler" 4 \
 st_wait_process_group_exit "$server_pgid" 120 unattended_pause_process_group_exit
 server_pgid=""
 sg_assert_log_contains "$log_path" \
-  "Fault tolerance pause unattended: timeout_sec=${pause_timeout_sec}\\.0 dp_rank=" \
+  "Fault tolerance pause unattended: timeout_sec=${pause_timeout_sec}(\\.0)? dp_rank=" \
   unattended_pause_reason
