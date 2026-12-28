@@ -5,6 +5,8 @@
 
 ## 能力
 
+多组 GPU 验证使用 [run-case.py 的分组模式](skills/test-service/SKILL.md#independent-validation-groups)。每条 `--job` 指定分组、profile、用例和运行名。独立组并行，同组取回结果并确认清理后再复用。可用场景见 [SGLang 用例索引](skills/test-service/cases/sglang/INDEX.md)。
+
 - `remote-ops`：安全连接、任务生命周期和 artifact。
 - `manage-image`：SGLang SSH 镜像的构建、部署和验证。
 - `install-environment`：共享基础运行环境安装。

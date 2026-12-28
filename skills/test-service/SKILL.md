@@ -37,6 +37,47 @@ contracts must be promoted into `cases/`; no committed case may source files fro
 Run a committed case with `scripts/run-case.py`. Use `tools/server_tool.py` directly only when
 the task needs nonstandard committed attachments.
 
+## Independent validation groups
+
+From the repository root, specify one group, profile, committed case and fresh name per job.
+
+```bash
+python skills/test-service/scripts/run-case.py --timeout 900 \
+  --job A profiles/a.local.env sglang/fault-v1-nixl-middle nixl-1 \
+  --job B profiles/b.local.env sglang/fault-v1-moon-tail tail-1 \
+  --job B profiles/b.local.env sglang/fault-v1-moon-middle middle-1
+```
+
+A and B run concurrently. B runs in order. Within one invocation the runner checks GPU
+UUIDs, port ranges in each Linux network namespace and distinct profile roots. It assigns
+no resources and takes no cross-invocation locks. Check live usage first. Use one profile
+per group when reusing the same resources. Use a separate run name for each execution.
+Keep jobs in different phases of a dependent workflow in separate invocations.
+
+A group advances after fetching a terminal result with `control/released`. A failed
+assertion still fails the batch but does not prevent safe reuse. Missing cleanup proof,
+transport failure or an unreadable result blocks subsequent jobs in that group.
+The final JSON lists status and artifact directory per job. Single cases keep
+`--profile ... --case ... --name ... [--repeat N]` and stop on first failure.
+
+## FT v1 profiles
+
+See the [SGLang case index](cases/sglang/INDEX.md) for GPU counts and workloads.
+Use explicit numeric `GPU_IDS`, an isolated network namespace, at least 12 ports, a
+DeepSeek-V2-Lite-Chat BF16 model, compatible Mooncake EP/PG and kernel roots and
+`SGLANG_FT_MEM_FRACTION_STATIC`. Set `MIN_FREE_GPU_MEMORY_MIB` above 30720 when
+the model needs a higher floor. Existing GPU processes still require approval.
+Optional `SGLANG_FT_EXTRA_PYTHONPATH` and `SGLANG_FT_EXTRA_LIBPATH` select additional
+dependencies. `SGLANG_FT_MODEL_CACHE` and `SGLANG_FT_PG_CACHE` seed private caches.
+NIXL cases target 1.5.0. The BF16 kernel symbol check defaults to `rmsnorm`.
+Overlap defaults to enabled in these cases.
+Native expansion sets a temporary admin key only for the primary server.
+
+For the v1 greedy probe require [25, 185, 185] and compare aligned finite output
+logprobs with the initial baseline, with absolute difference at most 0.05 per token.
+Replacement checks cover routing and availability only. Record stream and non-stream
+outcomes per request. A short request timeout alone cannot identify the assigned rank.
+
 ## Model-specific profile settings
 
 Committed SGLang cases take the model from `MODEL_PATH`. A profile may also select:

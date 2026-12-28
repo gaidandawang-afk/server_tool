@@ -1,5 +1,26 @@
 # SGLang self-pause and whole-DP FT case index
 
+## FT v1 service cases
+
+Use the exact clean branch selected by each profile. The twelve cases below supplement the sixteen four-GPU contracts. Historical PASS rows do not certify a newer branch or these checks. See the [runner](../../SKILL.md) for isolated groups and profile settings.
+
+| Case | GPUs | Scope |
+|---|---:|---|
+| [fault-v1-nixl-middle](fault-v1-nixl-middle/TEST.md) | 3 | NIXL, remove DP1 and retry with DP0 and DP2 |
+| [fault-v1-moon-middle](fault-v1-moon-middle/TEST.md) | 3 | Mooncake, remove DP1 and retry with DP0 and DP2 |
+| [fault-v1-moon-tail](fault-v1-moon-tail/TEST.md) | 3 | Mooncake, remove DP2 and retry with DP0 and DP1 |
+| [fault-v1-node-loss](fault-v1-node-loss/TEST.md) | 2 | Non-primary Scheduler exit, driven forward, FT scale-down |
+| [fault-v1-idle-rejoin](fault-v1-idle-rejoin/TEST.md) | 2 | Idle node loss, unreachable, targeted pause, FT scale-down, replacement |
+| [fault-v1-continue-rejoin](fault-v1-continue-rejoin/TEST.md) | 3 | Middle Scheduler loss, continue, native rejoin, 3/2/3 replies |
+| [fault-v1-native-rejoin](fault-v1-native-rejoin/TEST.md) | 3 | FT disabled control for replacement and routing |
+| [fault-v1-grow](fault-v1-grow/TEST.md) | 3 | Healthy native EP2 to EP3 to EP2, graph replay, pause and retry |
+| [fault-v1-moon-grow-fault](fault-v1-moon-grow-fault/TEST.md) | 3 | Mooncake expansion followed by joiner failure and FT scale-down |
+| [fault-v1-nixl-grow-fault](fault-v1-nixl-grow-fault/TEST.md) | 3 | NIXL expansion followed by joiner failure and FT scale-down |
+| [fault-v1-pressure-health](fault-v1-pressure-health/TEST.md) | 2 | Continuous round-robin plus health probes during DP1 loss |
+| [fault-v1-pressure-pin](fault-v1-pressure-pin/TEST.md) | 2 | Continuous round-robin plus DP1 traffic during DP1 loss |
+
+## Four-GPU campaigns
+
 **2026-09-16 campaign applicability:** all sixteen active contracts below also
 apply to SGLang `fault-tolerance` at its clean local HEAD. Run each contract in
 three independent cold rounds; run both overlap variants of exception scale-down
