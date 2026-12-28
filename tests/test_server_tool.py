@@ -124,14 +124,10 @@ class ServerToolTests(unittest.TestCase):
                     return 0, "0, GPU-0, NVIDIA H20, 97871, 10, 0\n", ""
                 return 0, "", ""
 
-        class FakeProfile:
-            @staticmethod
-            def require(key):
-                self.assertEqual(key, "GPU_IDS")
-                return "0"
+        profile = server_tool.Profile(Path("gpu.env"), {"GPU_IDS": "0"})
 
         self.assertEqual(
-            server_tool.require_idle_profile_gpus(FakeRemote(), FakeProfile()),
+            server_tool.require_idle_profile_gpus(FakeRemote(), profile),
             [
                 {
                     "index": "0",
@@ -152,13 +148,9 @@ class ServerToolTests(unittest.TestCase):
                     return 0, "4, GPU-4, NVIDIA H20, 97871, 56533, 100\n", ""
                 return 0, "GPU-4, 2151955, [Not Found], 56510\n", ""
 
-        class FakeProfile:
-            @staticmethod
-            def require(key):
-                self.assertEqual(key, "GPU_IDS")
-                return "4"
+        profile = server_tool.Profile(Path("gpu.env"), {"GPU_IDS": "4"})
 
-        state = server_tool.require_idle_profile_gpus(FakeRemote(), FakeProfile())
+        state = server_tool.require_idle_profile_gpus(FakeRemote(), profile)
         self.assertEqual(state[0]["memory_available_mib"], "41338")
         self.assertEqual(
             state[0]["existing_compute_processes"],
@@ -179,17 +171,13 @@ class ServerToolTests(unittest.TestCase):
                     return 0, "4, GPU-4, NVIDIA H20, 97871, 67151, 0\n", ""
                 return 0, "", ""
 
-        class FakeProfile:
-            @staticmethod
-            def require(key):
-                self.assertEqual(key, "GPU_IDS")
-                return "4"
+        profile = server_tool.Profile(Path("gpu.env"), {"GPU_IDS": "4"})
 
         with self.assertRaisesRegex(
             server_tool.ToolError,
             "gpu=4 available=30720MiB required>30720MiB",
         ):
-            server_tool.require_idle_profile_gpus(FakeRemote(), FakeProfile())
+            server_tool.require_idle_profile_gpus(FakeRemote(), profile)
 
 
 if __name__ == "__main__":

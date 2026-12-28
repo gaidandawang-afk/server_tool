@@ -79,6 +79,10 @@ RUNTIME_PROFILE_KEYS = (
     "SGLANG_FT_EP_DISPATCH_ALGORITHM",
     "SGLANG_FT_DETERMINISTIC_INFERENCE",
     "SGLANG_FT_OVERLAP_SCHEDULE",
+    "SGLANG_FT_EXTRA_PYTHONPATH",
+    "SGLANG_FT_EXTRA_LIBPATH",
+    "SGLANG_FT_PG_CACHE",
+    "SGLANG_FT_MODEL_CACHE",
     "SGLANG_FT_REJOIN_REQUEST_STYLE",
     "SGLANG_FT_REJOIN_MAX_TOKENS",
     "SGLANG_FT_RANDOM_SEED",
@@ -310,7 +314,8 @@ class Remote:
             self.put_file(local, remote_path, 0o755 if os.access(local, os.X_OK) else None)
             return
         for child in sorted(local.iterdir(), key=lambda item: item.name):
-            self.put_tree(child, posixpath.join(remote_path, child.name))
+            if "__pycache__" != child.name:
+                self.put_tree(child, posixpath.join(remote_path, child.name))
 
     def get_tree(self, remote_path: str, local: Path) -> None:
         assert self.sftp is not None
@@ -425,15 +430,16 @@ def require_idle_profile_gpus(
                 }
             )
     selected_gpus = [gpu for gpu in gpus if gpu["index"] in selected]
+    minimum = max(MIN_FREE_GPU_MEMORY_MIB, int(profile.get("MIN_FREE_GPU_MEMORY_MIB", "0")))
     insufficient = [
         gpu
         for gpu in selected_gpus
-        if int(gpu["memory_available_mib"]) <= MIN_FREE_GPU_MEMORY_MIB
+        if int(gpu["memory_available_mib"]) <= minimum
     ]
     if insufficient:
         details = "; ".join(
             f"gpu={item['index']} available={item['memory_available_mib']}MiB "
-            f"required>{MIN_FREE_GPU_MEMORY_MIB}MiB"
+            f"required>{minimum}MiB"
             for item in insufficient
         )
         raise ToolError(f"selected GPUs do not have enough free memory: {details}")
@@ -480,7 +486,7 @@ def create_source_bundle(profile: Profile, output: Path) -> None:
 def input_hashes(local_paths: list[Path]) -> dict[str, str]:
     hashes: dict[str, str] = {}
     for path in local_paths:
-        files = [path] if path.is_file() else sorted(item for item in path.rglob("*") if item.is_file())
+        files = [path] if path.is_file() else sorted(item for item in path.rglob("*") if item.is_file() and "__pycache__" not in item.parts)
         for file in files:
             hashes[str(file)] = hashlib.sha256(file.read_bytes()).hexdigest()
     return hashes

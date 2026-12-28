@@ -19,12 +19,37 @@ finish() {
   local code="$?"
   trap - EXIT
   set +e
+  # Child processes inherit the unique run ID, including services using setsid.
+  if python3 - "$SERVER_TOOL_RUN_ID" <<'PY'
+import os
+import pathlib
+import sys
+import time
+
+marker = ("SERVER_TOOL_RUN_ID=" + sys.argv[1]).encode()
+for _ in range(10):
+    remaining = []
+    for env in pathlib.Path("/proc").glob("[0-9]*/environ"):
+        try:
+            if marker in env.read_bytes().split(b"\0") and int(env.parent.name) != os.getpid():
+                remaining.append(env.parent.name)
+        except (FileNotFoundError, PermissionError, ProcessLookupError):
+            continue
+    if not remaining:
+        sys.exit(0)
+    time.sleep(0.5)
+sys.exit(f"live processes owned by this run: {remaining}")
+PY
+  then
+    touch "$control_root/released"
+  else
+    code=1
+  fi
   local finished_at state
   finished_at="$(date --iso-8601=seconds)"
   if test "$code" -eq 0; then state=succeeded; else state=failed; fi
   printf '%s\n' "$code" >"$control_root/exit_code"
   printf '%s\n' "$finished_at" >"$control_root/finished_at"
-  printf '%s\n' "$state" >"$control_root/state"
   RUN_EXIT_CODE="$code" RUN_FINISHED_AT="$finished_at" RUN_ID="$SERVER_TOOL_RUN_ID" \
     python3 - "$output_root" <<'PY'
 import json
@@ -66,6 +91,13 @@ result["python_packages"] = [
 result["pass"] = result["exit_code"] == 0 and result["assertions_pass"]
 (root / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 PY
+  if (( $? != 0 )); then
+    state=failed
+    code=1
+    printf '%s\n' "$code" >"$control_root/exit_code"
+  fi
+  printf '%s\n' "$state" >"$control_root/state.tmp"
+  mv "$control_root/state.tmp" "$control_root/state"
   exit "$code"
 }
 trap finish EXIT
