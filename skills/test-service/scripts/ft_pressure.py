@@ -153,6 +153,22 @@ async def run(ft, extra):
     return rows
 
 
+def valid_short_response(row):
+    # Phase records when headers were sent. An earlier request can finish during recovery.
+    code, terminal = row.get("code"), row["terminal"]
+    if row["kind"] == "health":
+        return code in (200, 503) and terminal == "health"
+    if terminal == "timeout":
+        return code is None and row["phase"] != "after"
+    if code == 503:
+        return terminal in ("http_error", "send_failed")
+    return (
+        code == 200
+        and terminal == "length"
+        and (row["kind"] != "pin" or row.get("dp") == 1)
+    )
+
+
 def pressure(ft, mode):
     extra = mode.removeprefix("pressure-")
     # Keep the launcher's imported model libraries out of timed GC scans.
@@ -171,6 +187,8 @@ def pressure(ft, mode):
     )
     for kind, code in (("rr", 200), (extra, 503 if extra == "pin" else 200)):
         group = [r for r in rows if r["kind"] == kind]
+        invalid = [r["client_id"] for r in group if not valid_short_response(r)]
+        ft.gate(kind + "_responses", not invalid, invalid=invalid)
         after = [r for r in group if r["phase"] == "after"]
         steady, gap, rate = cadence(group)
         ft.gate(

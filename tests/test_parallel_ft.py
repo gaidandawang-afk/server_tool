@@ -15,7 +15,7 @@ SCRIPTS = SKILL / "scripts"
 sys.path[:0] = [str(ROOT / "tools"), str(SCRIPTS)]
 try:
     from parallel import Resources, run_groups, validate
-    from ft_pressure import cadence
+    from ft_pressure import cadence, valid_short_response
     from server_tool import Profile, ToolError
     from assert_output_ids import compare_generation
 finally:
@@ -89,6 +89,38 @@ class FTTests(unittest.TestCase):
         for row in evenly_spaced[10:200]:
             row["sent"] = 20
         self.assertFalse(cadence(evenly_spaced)[0])
+
+    def test_pressure_rejects_one_bad_response_in_each_phase(self):
+        for kind in ("rr", "pin", "health"):
+            for phase in ("before", "incident", "recovery", "after"):
+                with self.subTest(kind=kind, phase=phase):
+                    row = dict(kind=kind, phase=phase)
+                    terminal = "health" if kind == "health" else "http_error"
+                    self.assertFalse(
+                        valid_short_response(dict(row, code=500, terminal=terminal))
+                    )
+                    if phase != "after":
+                        self.assertTrue(
+                            valid_short_response(dict(row, code=503, terminal=terminal))
+                        )
+                    self.assertEqual(
+                        valid_short_response(dict(row, terminal="timeout")),
+                        kind != "health" and phase != "after",
+                    )
+
+    def test_pressure_checks_each_successful_pin_destination(self):
+        for phase in ("before", "incident", "recovery"):
+            row = dict(kind="pin", phase=phase, code=200, terminal="length")
+            self.assertTrue(valid_short_response(dict(row, dp=1)))
+            self.assertFalse(valid_short_response(dict(row, dp=0)))
+            self.assertFalse(valid_short_response(row))
+            self.assertTrue(valid_short_response(dict(row, kind="rr", dp=0)))
+            self.assertTrue(
+                valid_short_response(dict(row, kind="health", terminal="health"))
+            )
+            self.assertTrue(
+                valid_short_response(dict(row, code=503, terminal="send_failed"))
+            )
 
     def test_completion_requires_current_id_and_state(self):
         ops = (SCRIPTS / "sglang_ft_ops.sh").read_text(encoding="utf-8")
