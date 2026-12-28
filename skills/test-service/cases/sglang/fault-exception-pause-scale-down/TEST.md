@@ -38,3 +38,5 @@
 Keep provenance, selected overlap mode, package records, every concurrent request/response/error/
 status/contract independently, all state snapshots, injection records, server log,
 process-level shutdown evidence, precision records, owned PGID, assertions and result JSON.
+
+Start an additional DP0 stream before injection. Observe a decode token before triggering the fault. Require a single terminal 503 abort on the same rid, HTTP 200 and [DONE] with no later output. Preserve old.sse. Run with SGLANG_FT_OVERLAP_SCHEDULE=1 and 0 separately.

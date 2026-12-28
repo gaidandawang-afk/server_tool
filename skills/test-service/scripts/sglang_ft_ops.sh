@@ -840,7 +840,9 @@ contract = {
     "curl_rc": rc,
     "http_code": http_code,
     "rid": rid,
-    "terminal": "client_cleanup" if forced else ("server_final" if complete_final else error_kind),
+    "finish_reason": finish_reason if complete_final else None,
+    "terminal": "client_cleanup" if forced else (finish_reason.get("type", "server_final")
+        if complete_final and isinstance(finish_reason, dict) else error_kind),
     "stream_process_finished": not forced,
     "normal_stream_end": rc == 0,
     "complete_final_response": complete_final,
@@ -1438,9 +1440,11 @@ PY
 
 sg_check_live_controls() {
   local base="http://127.0.0.1:$1" live="$2" dir="$3"
-  curl -fsS --max-time 30 "$base/server_info" -o "$dir/server_info.json"
-  curl -fsS --max-time 30 -X POST "$base/flush_cache" -o "$dir/flush_cache.txt"
-  if python3 - "$dir/server_info.json" "$live" <<'PY'
+  local prefix="$dir/control-$live"
+  curl -fsS --max-time 30 "$base/server_info" -o "$prefix-info.json"
+  curl -fsS --max-time 30 -X POST "$base/flush_cache" -o "$prefix-flush.txt"
+  cp "$prefix-flush.txt" "$SERVER_TOOL_OUTPUT_ROOT/"
+  if python3 - "$prefix-info.json" "$live" <<'PY'
 import json, sys
 rows = json.load(open(sys.argv[1]))["internal_states"]
 expected = set(map(int, sys.argv[2].split(",")))
@@ -1448,8 +1452,8 @@ ids = {r.get("node_rank") for r in rows}
 ok = len(rows) == len(expected) and (len(ids) == 1 or ids == expected)
 sys.exit(int(not ok))
 PY
-  then st_assert control_replies true "$live" "$dir/server_info.json"
-  else st_assert control_replies false "$live" "$dir/server_info.json"; fi
+  then st_assert control_replies true "$live" "$prefix-info.json"
+  else st_assert control_replies false "$live" "$prefix-info.json"; fi
 }
 
 sg_check_routed_dp() {

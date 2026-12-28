@@ -43,3 +43,5 @@ mode, and require native Mooncake recovery to restore its route and registered o
 - four initial node logs plus the node3 rejoin log
 - every request, response, status and precision JSON
 - every recovery-drive response, owned PGIDs, assertions and result
+
+Check /server_info and /flush_cache before and after rejoin with three then four responses and no explicit FT recovery ID. This run drives traffic during the outage.

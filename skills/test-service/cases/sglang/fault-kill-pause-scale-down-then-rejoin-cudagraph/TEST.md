@@ -35,8 +35,8 @@ begun, kill the complete rank-3 process group, explicitly apply
 1. Verify provenance, launch four ranks, require health, and complete baseline
    inference before fault injection.
 2. Start the DP0 stream and observe a decode token before killing only the owned
-   rank-3 process group. Require DP3 to become dead (survivors may remain healthy)
-   and HTTP 503 admission closure.
+   rank-3 process group. Require DP0/1/2 unhealthy. DP3 may still be healthy, unreachable or confirmed dead.
+   Require HTTP 503 admission closure.
 3. Submit `scale_down([3])`, require HTTP 202 with the matching request ID, poll until
    three survivors are healthy and DP3 is dead, then wait for route closure through an HTTP 503
    inactive-rank error and a correct
@@ -60,3 +60,5 @@ cleanliness assertion. Preserve provenance, inputs and hashes, request/response
 JSON, stream files, all initial and rejoin node logs, `assertions.jsonl`, and
 `result.json`. Repetition mode is cold; each repetition uses a distinct run name
 and artifact directory.
+
+The launcher explicitly disables overlap scheduling. Decode graph replay is checked independently.

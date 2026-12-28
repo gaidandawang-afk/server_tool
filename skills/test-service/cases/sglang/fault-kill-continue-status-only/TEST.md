@@ -33,7 +33,7 @@ python skills\test-service\scripts\run-case.py `
    all four baselines to match.
 4. Kill global scheduler rank 1.
 5. Reach `0=healthy,1=dead,2=healthy,3=healthy` with exactly three schedulers.
-6. Prove the continue path dispatched no pause command.
+6. Check DP0 routing and confirm that no recovery ID was issued.
 7. Converge to HTTP 503 with an inactive-rank error for explicit routing to dead DP1 within
    180 seconds.
 8. Return HTTP 200 on DP0, DP2 and DP3, with each survivor output belonging to the

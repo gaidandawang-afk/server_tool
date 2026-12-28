@@ -27,6 +27,11 @@ RECOVERABLE_INJECT_ROOT = (
 )
 
 
+def indexed_cases():
+    index = (CASE_ROOT / "INDEX.md").read_text(encoding="utf-8")
+    return re.findall(r"\x60fault_\w+\.sh\x60 \| \x60([a-z0-9-]+)\x60", index)
+
+
 class SGLangCaseContractTests(unittest.TestCase):
     def test_ft_status_wait_correlates_successful_request_id(self):
         helper = (
@@ -98,7 +103,7 @@ class SGLangCaseContractTests(unittest.TestCase):
         self.assertIn("for overlap", test_text)
 
     def test_ft_apply_cases_wait_longer_than_control_phase(self):
-        for run_path in CASE_ROOT.glob("*/run.sh"):
+        for run_path in (CASE_ROOT / case / "run.sh" for case in indexed_cases()):
             text = run_path.read_text(encoding="utf-8")
             if "sg_apply_scale_down" not in text and "sg_apply_retry" not in text:
                 continue
@@ -244,7 +249,7 @@ class SGLangCaseContractTests(unittest.TestCase):
             "st_stop_owned_pgid",
             "/v1/fault_tolerance/apply",
         )
-        for run_path in sorted(CASE_ROOT.glob("*/run.sh")):
+        for run_path in (CASE_ROOT / case / "run.sh" for case in indexed_cases()):
             with self.subTest(case=run_path.parent.name):
                 run_text = run_path.read_text(encoding="utf-8")
                 after_ready = run_text[run_text.index("st_wait_http_ready") :]
@@ -258,11 +263,7 @@ class SGLangCaseContractTests(unittest.TestCase):
                 self.assertRegex(after_ready[generate:fault], r"\s200\s")
 
     def test_implemented_cases_have_complete_contracts(self):
-        implemented = sorted(
-            case_root.name
-            for case_root in CASE_ROOT.iterdir()
-            if case_root.is_dir() and (case_root / "run.sh").is_file()
-        )
+        implemented = indexed_cases()
         self.assertEqual(len(implemented), 16)
         for case in implemented:
             with self.subTest(case=case):
@@ -271,7 +272,7 @@ class SGLangCaseContractTests(unittest.TestCase):
                 self.assertTrue((case_root / "run.sh").is_file())
                 test_text = (case_root / "TEST.md").read_text(encoding="utf-8")
                 run_text = (case_root / "run.sh").read_text(encoding="utf-8")
-                self.assertIn("codex/ft-vllm-api-pr-ready", test_text)
+                self.assertIn("codex/dev/ft-nohca", test_text)
                 self.assertIn("assertions", test_text)
                 self.assertNotRegex(run_text, r"REMOTE_AGENT|remote-agent")
 
@@ -286,8 +287,10 @@ class SGLangCaseContractTests(unittest.TestCase):
         self.assertNotIn("scale_down_dp_rank_0_not_supported", content)
         self.assertNotIn('"removed_dp_ranks":[0]', content)
         self.assertIn('sg_launch_dp4_ft pause "$port" "$log_path" 1', content)
-        self.assertIn("ft_operation_in_progress", content)
-        self.assertIn("409", content)
+        self.assertIn('s.get("ft_state") != "recovering"', content)
+        self.assertIn("202 concurrent_operation_accepted", content)
+        self.assertIn("concurrent retry overwrote recovery ID", content)
+        self.assertIn("scale_down_requires_remaining_dp_paused", content)
         self.assertNotIn("recover_requires_disabled_ranks", content)
 
     def test_kill_retry_contracts_are_not_executable(self):
@@ -553,7 +556,7 @@ test "$(cat {counter_path!r})" = 2
         self.assertIn("3 * logical_experts", case)
         self.assertIn(">= required_redundancy", case)
 
-    def test_idle_scale_down_uses_process_loss_without_survivor_forward(self):
+    def test_scale_down_waits_for_forward_and_survivor_pause(self):
         case = (
             CASE_ROOT / "fault-kill-pause-scale-down" / "run.sh"
         ).read_text(encoding="utf-8")
@@ -562,20 +565,19 @@ test "$(cat {counter_path!r})" = 2
         admission_index = case.index("admission_blocks_generate")
         scale_down_index = case.index("sg_apply_scale_down")
 
-        self.assertIn("0=healthy,1=dead,2=healthy,3=healthy", case)
-        self.assertNotIn("sg_issue_generate_fault_trigger", case)
-        self.assertNotIn("survivors_self_paused", case)
+        self.assertIn("0=unhealthy,1=dead,2=unhealthy,3=unhealthy", case)
+        self.assertLess(case.index("sg_issue_generate_fault_trigger"), incident_index)
         self.assertLess(incident_index, admission_index)
         self.assertLess(admission_index, scale_down_index)
 
-    def test_idle_double_kill_keeps_survivors_healthy(self):
+    def test_double_kill_checks_paused_survivors(self):
         case = (
             CASE_ROOT / "fault-kill-pause-double-scale-down" / "run.sh"
         ).read_text(encoding="utf-8")
 
-        self.assertIn("0=healthy,1=dead,2=healthy,3=healthy", case)
+        self.assertIn("0=unhealthy,1=dead,2=unhealthy,3=unhealthy", case)
+        self.assertIn("0=unhealthy,1=dead,2=dead,3=unhealthy", case)
         self.assertIn("0=healthy,1=dead,2=dead,3=healthy", case)
-        self.assertNotIn("unhealthy,1=dead", case)
 
     def test_pause_rejoin_automatically_reopens_after_native_recovery(self):
         case = (
@@ -689,8 +691,10 @@ test "$(cat {counter_path!r})" = 2
         exception_index = case.index("sg_start_recoverable_fault")
         retry_index = case.index("sg_apply_retry")
         self.assertLess(kill_index, scale_down_index)
-        self.assertLess(scale_down_index, exception_index)
-        self.assertLess(exception_index, retry_index)
+        self.assertLess(scale_down_index, case.index("remaining_paused"))
+        self.assertLess(case.index("remaining_paused"), retry_index)
+        self.assertLess(retry_index, exception_index)
+        self.assertLess(exception_index, case.index("retry_requires_all_expected_dp_paused"))
 
     def test_attention_siblings_are_removed_by_whole_dp_scale_down(self):
         case_root = CASE_ROOT / "fault-tpgt1-whole-dp-shutdown"

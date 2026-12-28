@@ -22,3 +22,5 @@
 Keep provenance, package records, requests and baselines, state snapshots, stream stdout,
 stderr and contract JSON, post-fault response and precision record, server log, owned PGID,
 assertions and result JSON.
+
+Record the stream rid, HTTP code, finish reason, read timeout, disconnect or forced cleanup separately. Check DP0 routing and the absence of a recovery ID.

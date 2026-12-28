@@ -15,7 +15,7 @@ Every selected source HEAD requires fresh validation.
    baseline. Require the old unversioned status and apply URLs to return HTTP 404;
    use `/v1/fault_tolerance/status` and `/v1/fault_tolerance/apply` for all FT operations.
 2. While healthy, submit `scale_down([1])`. Require HTTP 202 acceptance followed by the
-   aggregate status error `scale_down_requires_unresolved_expected_dp_fault`, correlated by
+   aggregate status error `scale_down_requires_remaining_dp_paused`, correlated by
    request ID on all engines. Require the removed `recover` instruction to return synchronous
    HTTP 400 with the nested OpenAI error envelope and `Invalid instruction: 'recover'.`. Status
    must remain four healthy engines. The contract does not submit a rank-0 fault or scale-down
@@ -25,7 +25,7 @@ Every selected source HEAD requires fresh validation.
 4. During that incident, submit `scale_down([])`, require HTTP 202, then poll the matching
    aggregate `scale_down_requires_ranks` error while the unhealthy topology stays unchanged.
 5. Submit valid `scale_down([1])` and require HTTP 202. Before it completes, submit retry and
-   require synchronous HTTP 409 with the nested `ft_operation_in_progress` error envelope.
+   require HTTP 202 while the first request is recovering and verify its ID is preserved.
    Poll the first request to `healthy,dead,healthy,healthy`, and require whole-DP1 shutdown to
    leave three schedulers.
 6. Before any node-group rejoin, require the removed legacy `recover([1])` instruction to

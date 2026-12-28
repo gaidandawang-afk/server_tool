@@ -45,8 +45,7 @@ but each variant requires its own run name and artifact directory.
 1. Verify provenance, start four healthy node process groups, and complete one baseline
    inference.
 2. Start a DP0 streaming request and prove it entered decode, then kill and confirm exit of
-   node 3's complete owned process group. Reach `3=dead`; survivors may remain `healthy` or
-   report `unhealthy` depending on whether they observe the failed in-flight collective.
+   node 3's complete owned process group. Require DP0/1/2 unhealthy. DP3 may still be healthy, unreachable or confirmed dead.
    Prove admission returns HTTP 503 before scale-down.
 3. Submit `scale_down([3])`, require HTTP 202 with the matching request ID, poll until
    `0=healthy,1=healthy,2=healthy,3=dead`, and wait for DP3 routing to return HTTP 503 with

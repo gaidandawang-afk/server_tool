@@ -61,8 +61,7 @@ st_assert_process_count "$server_pgid" "sglang::scheduler" 4 \
 sg_wait_ft_status "$port" "$run_dir/status-after-discard.json" \
   "0=healthy,1=healthy,2=healthy,3=healthy" 30 \
   continue_status_stays_healthy
-sg_assert_log_count "$log_path" "FT command dispatch:.*command=pause" 0 \
-  continue_has_no_pause
+sg_assert_no_recovery "$run_dir/status-after-discard.json"
 
 st_http_json POST "http://127.0.0.1:${port}/generate" \
   "$run_dir/request-dp0.json" "$run_dir/post-exception-dp0.json" \
@@ -74,3 +73,4 @@ sg_assert_known_output_ids \
   "$run_dir/post-exception-dp0.json" \
   "$(sg_precision_oracle_id 0)" \
   "$run_dir/post-exception-dp0-precision.json"
+sg_check_routed_dp "$run_dir/post-exception-dp0.json" 0

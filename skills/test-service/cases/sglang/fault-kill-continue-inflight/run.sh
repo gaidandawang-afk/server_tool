@@ -74,5 +74,7 @@ sg_assert_output_ids_equal \
   "$run_dir/baseline-dp0.json" "$run_dir/post-kill-dp0.json" \
   "$run_dir/post-kill-precision.json" post_kill_dp0 10
 
+sg_assert_no_recovery "$run_dir/status-rank1-dead.json"
+sg_check_routed_dp "$run_dir/post-kill-dp0.json" 0
 cp "$run_dir"/*.json "$SERVER_TOOL_OUTPUT_ROOT/"
 cp "$stream_output" "$stream_error" "$SERVER_TOOL_OUTPUT_ROOT/"

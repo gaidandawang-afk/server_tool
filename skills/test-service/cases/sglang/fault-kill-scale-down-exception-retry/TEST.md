@@ -26,18 +26,12 @@ the injector must not strand DP2/3 inside a collective.
    full engine topology commits.
 3. Remain `healthy,dead,healthy,healthy` with exactly three schedulers; require DP1 HTTP 503
    and DP0 HTTP 200 before arming the next fault.
-4. Inject one local recoverable exception on survivor DP0. Require the triggering request to
-   return HTTP 503, observe one completion record, and reach
-   `unhealthy,dead,healthy,healthy` while the scheduler count remains three.
-5. Submit maskless retry, require HTTP 202 with the matching request ID, and poll until final
-   `healthy,dead,healthy,healthy` status. Require no EPLB during retry.
-6. Prove the route did not expand: DP1 remains HTTP 503, DP0/2/3 return HTTP 200 with
-   registered outputs, and the scheduler count remains three.
-7. Stop the owned process group and leave the source checkout clean.
-
-The completed scale-down status and DP1 route closure are barriers before exception injection.
-The HTTP 202 retry response is only acceptance. Completion requires the polled survivor
-topology and installed three-rank route; no runtime-reported mask may re-enable DP1.
+4. Pause all survivors explicitly, then retry. Verify the matching ID completes without EPLB.
+5. Require DP1 to stay closed and DP0/2/3 to return their registered outputs.
+6. Inject only DP0 after this positive check. Require HTTP 503 for the trigger, one injection record
+   and unhealthy/dead/healthy/healthy. Retry must return 202 then fail with
+   retry_requires_all_expected_dp_paused. End this run here without expecting the blocked peers to progress.
+7. Stop the owned process group and require a clean checkout.
 
 ## Required artifacts
 

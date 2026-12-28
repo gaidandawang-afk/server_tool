@@ -74,6 +74,9 @@ st_http_json POST "http://127.0.0.1:${base_port}/generate" \
   "$run_dir/fault-trigger-response.json" 200 mooncake_fault_trigger 180
 sg_wait_ft_status "$base_port" "$run_dir/status-degraded.json" \
   "0=healthy,1=healthy,2=healthy,3=dead" 120 status_degraded
+sg_assert_no_recovery "$run_dir/status-degraded.json"
+sg_check_live_controls "$base_port" 0,1,2 "$run_dir"
+cp "$run_dir/server_info.json" "$run_dir/degraded-replies.json"
 for node in 0 1 2; do
   st_assert_process_count "${node_pgids[$node]}" "sglang::scheduler" 1 \
     "node${node}_scheduler_survives"
@@ -109,6 +112,9 @@ st_http_json POST "http://127.0.0.1:${base_port}/generate" \
   recovery_eplb_second_forward "$SGLANG_FT_ELASTIC_EP_WAIT_TIMEOUT_SEC"
 sg_wait_ft_status "$base_port" "$run_dir/status-recovered.json" \
   "0=healthy,1=healthy,2=healthy,3=healthy" 120 status_recovered
+sg_assert_no_recovery "$run_dir/status-recovered.json"
+sg_check_live_controls "$base_port" 0,1,2,3 "$run_dir"
+cp "$run_dir/server_info.json" "$run_dir/recovered-replies.json"
 sg_wait_health_generate "$((base_port + 3))" "${node_pgids[3]}" 600 \
   node3_rejoined_health_generate
 

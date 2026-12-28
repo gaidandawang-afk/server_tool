@@ -79,9 +79,9 @@ sg_assert_ft_accepted_response \
   "$run_dir/scale-down-no-fault-response.json" scale-down-no-fault \
   scale_down_no_fault_accepted_response
 sg_wait_ft_error "$port" "$run_dir/status-after-no-fault-rejection.json" \
-  scale-down-no-fault scale_down_requires_unresolved_expected_dp_fault \
+  scale-down-no-fault scale_down_requires_remaining_dp_paused \
   "0=healthy,1=healthy,2=healthy,3=healthy" 30 \
-  scale_down_requires_unresolved_expected_dp_fault_reason
+  scale_down_requires_remaining_dp_paused_reason
 st_http_json POST "http://127.0.0.1:${port}/v1/fault_tolerance/apply" \
   "$run_dir/recover-request.json" "$run_dir/recover-before-disabled-response.json" \
   400 recover_before_disabled 60
@@ -120,12 +120,27 @@ st_http_json POST "http://127.0.0.1:${port}/v1/fault_tolerance/apply" \
 sg_assert_ft_accepted_response \
   "$run_dir/scale-down-response.json" scale-down-valid \
   scale_down_accepted_response
+curl -fsS --max-time 5 "http://127.0.0.1:${port}/v1/fault_tolerance/status" \
+  -o "$run_dir/in-progress.json"
+python3 - "$run_dir/in-progress.json" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+if s.get("last_ft_request_id") != "scale-down-valid" or s.get("ft_state") != "recovering":
+    sys.exit("did not observe concurrent recovery window")
+PY
 st_http_json POST "http://127.0.0.1:${port}/v1/fault_tolerance/apply" \
   "$run_dir/busy-retry-request.json" "$run_dir/busy-retry-response.json" \
-  409 concurrent_operation_rejected 60
-sg_assert_ft_failure_message \
-  "$run_dir/busy-retry-response.json" ft_operation_in_progress \
-  concurrent_operation_reason 409 Conflict
+  202 concurrent_operation_accepted 60
+sg_assert_ft_accepted_response "$run_dir/busy-retry-response.json" \
+  retry-while-busy concurrent_retry_response
+curl -fsS --max-time 5 "http://127.0.0.1:${port}/v1/fault_tolerance/status" \
+  -o "$run_dir/after-busy.json"
+python3 - "$run_dir/after-busy.json" <<'PY'
+import json, sys
+if json.load(open(sys.argv[1])).get("last_ft_request_id") != "scale-down-valid":
+    sys.exit("concurrent retry overwrote recovery ID")
+PY
+st_assert original_recovery_id true scale-down-valid scale-down-valid
 sg_wait_ft_status "$port" "$run_dir/status-scaled-down.json" \
   "0=healthy,1=dead,2=healthy,3=healthy" \
   "$SGLANG_FT_CONTROL_WAIT_TIMEOUT_SEC" status_scaled_down \

@@ -54,14 +54,15 @@ for rank in 0 1 2 3; do
 done
 
 st_kill_owned_process "$server_pgid" "_TP1_EP" KILL kill_dp1
+st_log "DP1 killed; drive forward on DP0"
+sg_issue_generate_fault_trigger "$port" "${requests[0]}" "$run_dir/drive.json" drive_after_exit
 sg_wait_ft_status "$port" "$run_dir/status-incident.json" \
   "0=unhealthy,1=dead,2=unhealthy,3=unhealthy" 120 status_incident
 st_assert_process_count "$server_pgid" "sglang::scheduler" 3 schedulers_after_kill
 
 st_http_json POST "http://127.0.0.1:${port}/generate" \
   "${requests[0]}" "$run_dir/admission-closed.json" 503 admission_blocks_generate 180
-sg_assert_log_count "$log_path" "FT command dispatch:.*command=pause" 0 \
-  no_central_pause_command
+sg_assert_no_recovery "$run_dir/status-incident.json"
 eplb_count_before="$(sg_log_count "$log_path" '\[EPLBManager\] rebalance end')"
 sg_apply_scale_down "$port" 1 \
   "$run_dir/scale-down-request.json" "$run_dir/scale-down-response.json" \
@@ -85,4 +86,5 @@ for rank in 0 2 3; do
     "$run_dir/after-scale-down-dp${rank}-known-output.json"
 done
 
+sg_check_live_controls "$port" 0,2,3 "$run_dir"
 cp "$run_dir"/*.json "$SERVER_TOOL_OUTPUT_ROOT/"

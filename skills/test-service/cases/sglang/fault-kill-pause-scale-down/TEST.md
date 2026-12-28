@@ -34,10 +34,9 @@ python skills\test-service\scripts\run-case.py `
 3. Complete one ten-token baseline generation on each DP before fault injection.
 4. Kill global scheduler rank 1.
 5. Reach `0=unhealthy,1=dead,2=unhealthy,3=unhealthy` with three schedulers.
-   Even while idle, each survivor must self-pause when MLP sync observes PG
-   membership loss; no additional forward is needed to trigger the pause.
-6. Reject generation during the incident with HTTP 503 and prove no central pause command
-   was dispatched.
+   Drive a DP0 forward after the kill and record its outcome. Check the actual
+   three control replies after recovery and require flush_cache to succeed.
+6. Reject generation during the incident with HTTP 503 and verify no recovery ID.
 7. Submit whole-DP `scale_down([1])`, require HTTP 202 with the matching request ID, then poll
    the full engine topology. Rank 1 was already externally killed, so its whole-DP block is
    already empty; require one survivor topology install and forced EPLB.

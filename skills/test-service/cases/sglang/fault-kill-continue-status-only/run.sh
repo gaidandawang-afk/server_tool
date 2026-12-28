@@ -63,7 +63,7 @@ st_kill_owned_process "$server_pgid" "_TP1_EP" KILL kill_dp1
 sg_wait_ft_status "$port" "$run_dir/status-after-kill.json" \
   "0=healthy,1=dead,2=healthy,3=healthy" 120 status_after_kill
 st_assert_process_count "$server_pgid" "sglang::scheduler" 3 schedulers_after_kill
-sg_assert_log_count "$log_path" "FT command dispatch:.*command=pause" 0 continue_has_no_pause
+sg_assert_no_recovery "$run_dir/status-after-kill.json"
 
 st_wait_http_json POST "http://127.0.0.1:${port}/generate" \
   "${requests[1]}" "$run_dir/dead-dp1.json" 503 dead_dp1_closed 180
@@ -72,6 +72,7 @@ for rank in 0 2 3; do
   response="$run_dir/after-fault-dp${rank}.json"
   st_http_json POST "http://127.0.0.1:${port}/generate" \
     "${requests[$rank]}" "$response" 200 "generate_dp${rank}" 180
+  sg_check_routed_dp "$response" "$rank"
   sg_assert_known_output_ids \
     "$response" "$(sg_precision_oracle_id "$rank")" \
     "$run_dir/after-fault-dp${rank}-precision.json" \

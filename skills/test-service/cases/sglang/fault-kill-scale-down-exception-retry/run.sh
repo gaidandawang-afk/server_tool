@@ -56,6 +56,8 @@ sg_assert_known_output_ids \
   "$run_dir/baseline-dp0-precision.json"
 
 st_kill_owned_process "$server_pgid" "_TP1_EP" KILL kill_dp1
+st_log "DP1 killed; drive forward on DP0"
+sg_issue_generate_fault_trigger "$port" "${requests[0]}" "$run_dir/drive.json" drive_after_exit
 sg_wait_ft_status "$port" "$run_dir/status-scale-down-incident.json" \
   "0=unhealthy,1=dead,2=unhealthy,3=unhealthy" 120 scale_down_incident
 st_assert_process_count "$server_pgid" "sglang::scheduler" 3 schedulers_after_kill
@@ -79,19 +81,11 @@ sg_assert_inactive_route_error "$run_dir/removed-dp1-before-retry.json" 1 \
 st_http_json POST "http://127.0.0.1:${port}/generate" \
   "${requests[0]}" "$run_dir/three-rank-dp0.json" 200 three_rank_dp0 180
 
-sg_start_recoverable_fault "$trigger_file"
-st_http_json POST "http://127.0.0.1:${port}/generate" \
-  "${requests[0]}" "$run_dir/trigger-response.json" 503 \
-  discard_current_dp0 180
-sg_wait_recoverable_fault_done "$done_file" 1 60 recoverable_fault_done
-sg_wait_ft_status "$port" "$run_dir/status-retry-incident.json" \
-  "0=unhealthy,1=dead,2=healthy,3=healthy" 120 retry_incident_status
-st_assert_process_count "$server_pgid" "sglang::scheduler" 3 \
-  schedulers_before_retry
-st_http_json POST "http://127.0.0.1:${port}/generate" \
-  "${requests[2]}" "$run_dir/retry-admission-closed.json" 503 \
-  retry_admission_closed 90
-
+printf '%s\n' '{"instruction":"pause","request_id":"pause-survivors","params":{"target_dp_ranks":[0,2,3]}}' >"$run_dir/pause.json"
+st_http_json POST "http://127.0.0.1:${port}/v1/fault_tolerance/apply" \
+  "$run_dir/pause.json" "$run_dir/pause-response.json" 202 pause_survivors 30
+sg_wait_ft_status "$port" "$run_dir/all-paused.json" \
+  "0=unhealthy,1=dead,2=unhealthy,3=unhealthy" 60 remaining_paused
 eplb_count_before="$(grep -c 'EPLB due to' "$log_path" 2>/dev/null || true)"
 sg_apply_retry "$port" "$run_dir/retry-request.json" "$run_dir/retry-response.json" \
   "$run_dir/status-after-retry.json" "0=healthy,1=dead,2=healthy,3=healthy" \
@@ -121,5 +115,23 @@ done
 sg_wait_ft_status "$port" "$run_dir/status-final.json" \
   "0=healthy,1=dead,2=healthy,3=healthy" 30 status_final
 
+sg_start_recoverable_fault "$trigger_file"
+st_http_json POST "http://127.0.0.1:${port}/generate" \
+  "${requests[0]}" "$run_dir/trigger-response.json" 503 \
+  discard_current_dp0 180
+sg_wait_recoverable_fault_done "$done_file" 1 60 recoverable_fault_done
+sg_wait_ft_status "$port" "$run_dir/status-retry-incident.json" \
+  "0=unhealthy,1=dead,2=healthy,3=healthy" 120 retry_incident_status
+st_assert_process_count "$server_pgid" "sglang::scheduler" 3 \
+  schedulers_before_retry
+st_http_json POST "http://127.0.0.1:${port}/generate" \
+  "${requests[2]}" "$run_dir/retry-admission-closed.json" 503 \
+  retry_admission_closed 90
+
+printf '%s\n' '{"instruction":"retry","request_id":"partial-retry"}' >"$run_dir/partial.json"
+st_http_json POST "http://127.0.0.1:${port}/v1/fault_tolerance/apply" \
+  "$run_dir/partial.json" "$run_dir/partial-response.json" 202 partial_retry 30
+sg_wait_ft_error "$port" "$run_dir/partial-error.json" partial-retry \
+  retry_requires_all_expected_dp_paused "0=unhealthy,1=dead,2=healthy,3=healthy" 30 partial_retry_rejected
 cp "$run_dir"/*.json "$SERVER_TOOL_OUTPUT_ROOT/"
 cp "$trigger_file" "$done_file" "$SERVER_TOOL_OUTPUT_ROOT/"

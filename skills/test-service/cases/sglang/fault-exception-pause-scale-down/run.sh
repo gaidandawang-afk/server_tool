@@ -162,6 +162,12 @@ for rank in 0 1 2 3; do
 done
 run_concurrent_burst before_fault 0 1 2 3
 
+sg_write_stream_rank_request "$run_dir/old.json" 0 1024
+sg_start_stream_request "$port" "$run_dir/old.json" \
+  "$SERVER_TOOL_OUTPUT_ROOT/old.sse" "$SERVER_TOOL_OUTPUT_ROOT/old.err" 240
+concurrent_pids=("$ST_LAST_STREAM_PID")
+sg_wait_stream_decode_rank "$SERVER_TOOL_OUTPUT_ROOT/old.sse" 0 60
+kill -0 "$ST_LAST_STREAM_PID"
 sg_start_recoverable_fault "$trigger_file"
 st_http_json POST "http://127.0.0.1:${port}/generate" \
   "${requests[2]}" "$run_dir/trigger-response.json" 503 discard_current 180
@@ -178,6 +184,24 @@ sg_apply_scale_down \
   "$port" 2 "$run_dir/scale-down-request.json" "$run_dir/scale-down-response.json" \
   "$run_dir/status-scaled-down.json" "0=healthy,1=healthy,2=dead,3=healthy" \
   "$SGLANG_FT_CONTROL_WAIT_TIMEOUT_SEC" status_scaled_down
+wait "$ST_LAST_STREAM_PID"
+concurrent_pids=()
+python3 - "$SERVER_TOOL_OUTPUT_ROOT/old.sse" "$run_dir/old-result.json" <<'PY'
+import json, sys
+lines = open(sys.argv[1]).read().splitlines()
+events = [s[6:] for s in lines if s.startswith("data: ")]
+if not events or events[-1] != "[DONE]" or "HTTP_CODE:200" not in lines:
+    sys.exit("no terminal event on HTTP 200 stream")
+meta = [json.loads(e)["meta_info"] for e in events[:-1]]
+rid = meta[0]["id"]
+reason = meta[-1]["finish_reason"]
+if (len(meta) < 2 or not rid or any(m["id"] != rid for m in meta)
+        or any(m["finish_reason"] is not None for m in meta[:-1])
+        or reason["type"] != "abort" or reason["status_code"] != 503):
+    sys.exit("old request did not end with exactly one 503 abort")
+json.dump(dict(rid=rid, finish_reason=reason, events=len(meta)), open(sys.argv[2],"w"))
+PY
+st_assert old_stream_terminal true abort abort
 sg_assert_log_count_increased "$log_path" '\[EPLBManager\] rebalance end' \
   "$eplb_count_before" whole_dp2_forced_eplb
 st_assert_process_count "$server_pgid" "sglang::scheduler" 3 \
