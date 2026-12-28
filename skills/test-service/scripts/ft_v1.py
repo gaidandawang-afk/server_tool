@@ -600,6 +600,10 @@ def main(mode, backend):
     probe("before", ids, graph=nodes == 1)
     if mode in ("middle", "tail"):
         fixed(ids, 1 if mode == "middle" else 2)
+    elif mode.startswith("pressure-"):
+        from ft_pressure import pressure
+
+        pressure(sys.modules[__name__], mode)
     elif elastic:
         growth(mode, backend)
     elif mode in ("continue", "native", "idle", "node"):
