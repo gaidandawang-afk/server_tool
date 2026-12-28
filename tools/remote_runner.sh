@@ -20,19 +20,27 @@ finish() {
   trap - EXIT
   set +e
   # Child processes inherit the unique run ID, including services using setsid.
-  if python3 - "$SERVER_TOOL_RUN_ID" <<'PY'
+  if python3 - "$SERVER_TOOL_RUN_ID" "$control_root/owned-sessions" <<'PY'
 import os
 import pathlib
 import sys
 import time
 
 marker = ("SERVER_TOOL_RUN_ID=" + sys.argv[1]).encode()
+session_file = pathlib.Path(sys.argv[2])
+sessions = set(map(int, session_file.read_text().split())) if session_file.exists() else set()
 for _ in range(10):
     remaining = []
     for env in pathlib.Path("/proc").glob("[0-9]*/environ"):
         try:
-            if marker in env.read_bytes().split(b"\0") and int(env.parent.name) != os.getpid():
-                remaining.append(env.parent.name)
+            pid = int(env.parent.name)
+            if pid == os.getpid():
+                continue
+            if os.getsid(pid) in sessions:
+                if (env.parent / "stat").read_text().rsplit(")", 1)[1].split()[0] != "Z":
+                    remaining.append(pid)
+            elif marker in env.read_bytes().split(b"\0"):
+                remaining.append(pid)
         except (FileNotFoundError, PermissionError, ProcessLookupError):
             continue
     if not remaining:

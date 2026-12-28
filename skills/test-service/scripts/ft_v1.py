@@ -187,6 +187,8 @@ def start(
             cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
         )
     children[tag] = child
+    with (out.parent / "control/owned-sessions").open("a") as f:
+        print(child.pid, file=f)
     record("launch.jsonl", tag=tag, pid=child.pid, cmd=cmd)
     return child
 
@@ -229,17 +231,21 @@ def kill_scheduler(rank, tag="node0"):
         )
     )
     owned = list(members(tag))
+    # A scale joiner runs one scheduler with cohort-local rank zero.
+    argv = children[tag].args
+    key = "--elastic-ep-join-rank-offset"
+    joiner = key in argv and argv[argv.index(key) + 1] == str(rank)
     procs = [
         p
         for p in owned
-        if p.pid in pids and "sglang::scheduler" in " ".join(p.cmdline())
+        if (p.pid in pids or joiner) and "sglang::scheduler" in " ".join(p.cmdline())
     ]
     gate(
         "scheduler_target",
         len(procs) == 1,
         rank=rank,
         sid=children[tag].pid,
-        candidates={p.pid: p.name() for p in owned if p.pid in pids},
+        candidates={p.pid: p.name() for p in owned if p.pid in pids or p in procs},
     )
     procs[0].kill()
 
@@ -298,7 +304,7 @@ def pause(ids, expected, request_id):
     gate("pause_keeps_id", data.get("last_ft_request_id") == previous)
 
 
-def generate(label, rank=None, expected=200, precision=True):
+def generate(label, rank=None, expected=200, precision=True, offset=0):
     body = {
         "text": "The answer is",
         "sampling_params": {"temperature": 0, "max_new_tokens": 3, "ignore_eos": True},
@@ -316,9 +322,10 @@ def generate(label, rank=None, expected=200, precision=True):
     dp = data["meta_info"]["dp_rank"]
     gate(
         label + "_route",
-        (rank is None or dp == rank)
+        (rank is None or dp + offset == rank)
         and data["meta_info"]["finish_reason"]["type"] == "length",
         dp=dp,
+        cohort_offset=offset,
     )
     if precision:
         delta = compare_generation(baseline if baseline is not None else data, data)
@@ -331,7 +338,7 @@ def generate(label, rank=None, expected=200, precision=True):
     return data
 
 
-def controls(label, live):
+def controls(label, live, joiner):
     for method, op in (("GET", "server_info"), ("POST", "flush_cache")):
         q = requests.request(method, url + "/" + op, timeout=20)
         (out / f"{label}-{op}.json").write_text(q.text)
@@ -340,7 +347,10 @@ def controls(label, live):
             rows = q.json()["internal_states"]
             senders = [row.get("node_rank") for row in rows]
             gate(label + "_reply_count", len(rows) == len(live), count=len(rows))
-            if (
+            if joiner is not None:
+                offsets = sorted(int(r.get("ep_join_rank_offset") or 0) for r in rows)
+                gate(label + "_offsets", offsets == [0, 0, joiner], offsets=offsets)
+            elif (
                 None not in senders
                 and len(set(senders)) > 1
                 and not any(row.get("ep_join_rank_offset") for row in rows)
@@ -358,15 +368,18 @@ def replay():
             and 'mode="decode_cuda_graph"' in line
         ):
             dp = int(re.search(r'dp_rank="(\d+)"', line)[1])
+            dp += int(re.search(r'ep_cohort_offset="(\d+)"', line)[1])
             result[dp] = result.get(dp, 0) + float(line.split()[-1])
     return result
 
 
-def probe(label, live, graph=True, precision=True):
+def probe(label, live, graph=True, precision=True, joiner=None):
     before = replay() if graph else {}
     for i in live:
-        generate(f"{label}-dp{i}", i, precision=precision)
-    controls(label, live)
+        generate(
+            f"{label}-dp{i}", i, precision=precision, offset=i if i == joiner else 0
+        )
+    controls(label, live, joiner)
     if graph:
         deadline = time.monotonic() + 16
         while True:
@@ -474,7 +487,7 @@ def scale(old, new):
 def growth(mode, backend):
     joiner = start(2, 2, backend, "pause", nodes=2, elastic=True, join=True)
     scale(2, 3)
-    probe("grown", [0, 1, 2])
+    probe("grown", [0, 1, 2], joiner=2)
     if mode == "grow":
         scale(3, 2)
         gate("retiree_exit", joiner.wait(timeout=35) == 0)
