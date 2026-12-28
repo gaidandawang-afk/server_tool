@@ -1,6 +1,7 @@
 """Drive both workloads on a fixed clock, independent of outstanding responses."""
 
 import asyncio
+import gc
 import json
 import time
 
@@ -154,7 +155,13 @@ async def run(ft, extra):
 
 def pressure(ft, mode):
     extra = mode.removeprefix("pressure-")
-    rows = asyncio.run(run(ft, extra))
+    # Keep the launcher's imported model libraries out of timed GC scans.
+    # Request objects allocated during the run remain collectible.
+    gc.freeze()
+    try:
+        rows = asyncio.run(run(ft, extra))
+    finally:
+        gc.unfreeze()
     ft.gate(
         "request_transport",
         all(
