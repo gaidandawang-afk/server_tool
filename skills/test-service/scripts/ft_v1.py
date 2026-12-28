@@ -5,6 +5,7 @@ import importlib.metadata
 import json
 import os
 import re
+import secrets
 import signal
 import socket
 import subprocess
@@ -22,6 +23,7 @@ out = Path(env["SERVER_TOOL_OUTPUT_ROOT"])
 port = int(env["PORT_BASE"])
 url = f"http://127.0.0.1:{port}"
 api = url + "/v1/fault_tolerance/"
+admin_headers = {}
 children = {}
 baseline = None
 
@@ -153,6 +155,9 @@ def start(
     ]
     if nodes == 1 or join:
         cmd += ["--eplb-rebalance-num-iterations", "4096"]
+    if elastic and not join:
+        key = secrets.token_urlsafe()
+        admin_headers["Authorization"] = f"Bearer {key}"
     if elastic:
         cmd += [
             "--elastic-ep-initial-size",
@@ -184,7 +189,11 @@ def start(
         cmd.append("--disable-overlap-schedule")
     with (out / f"{tag}.log").open("w") as log:
         child = subprocess.Popen(
-            cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
+            cmd,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            env={**env, "SGLANG_ADMIN_API_KEY": key} if elastic and not join else None,
         )
     children[tag] = child
     with (out.parent / "control/owned-sessions").open("a") as f:
@@ -251,7 +260,7 @@ def kill_scheduler(rank, tag="node0"):
 
 
 def status():
-    q = requests.get(api + "status", timeout=5)
+    q = requests.get(api + "status", headers=admin_headers, timeout=5)
     q.raise_for_status()
     data = q.json()
     record("status.jsonl", **data)
@@ -288,7 +297,7 @@ def wait(expected, request_id=None, error=None, seconds=125):
 
 def apply(op, request_id, **params):
     body = dict(instruction=op, request_id=request_id, params=params)
-    q = requests.post(api + "apply", json=body, timeout=10)
+    q = requests.post(api + "apply", headers=admin_headers, json=body, timeout=10)
     gate(
         "apply_" + request_id,
         q.status_code == 202 and q.json()["request_id"] == request_id,
@@ -340,7 +349,7 @@ def generate(label, rank=None, expected=200, precision=True, offset=0):
 
 def controls(label, live, joiner):
     for method, op in (("GET", "server_info"), ("POST", "flush_cache")):
-        q = requests.request(method, url + "/" + op, timeout=20)
+        q = requests.request(method, url + "/" + op, headers=admin_headers, timeout=20)
         (out / f"{label}-{op}.json").write_text(q.text)
         gate(label + "_" + op, q.status_code == 200, code=q.status_code)
         if op == "server_info":
@@ -446,14 +455,21 @@ def fixed(ids, removed):
 
 
 def scale(old, new):
-    q = requests.post(url + "/scale_elastic_ep", json={"new_ep_size": new}, timeout=65)
+    q = requests.post(
+        url + "/scale_elastic_ep",
+        headers=admin_headers,
+        json={"new_ep_size": new},
+        timeout=65,
+    )
     q.raise_for_status()
     gate(
         f"scale_{new}", (q.json()["old_ep_size"], q.json()["new_ep_size"]) == (old, new)
     )
     end = time.monotonic() + 275
     while time.monotonic() < end:
-        q = requests.get(url + "/is_scaling_elastic_ep", timeout=16)
+        q = requests.get(
+            url + "/is_scaling_elastic_ep", headers=admin_headers, timeout=16
+        )
         q.raise_for_status()
         info = q.json()
         record("scale.jsonl", **info)
