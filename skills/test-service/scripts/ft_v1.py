@@ -192,14 +192,11 @@ def start(
 
 
 def members(tag):
+    # Each service is a new session. setproctitle can overwrite /proc/PID/environ.
     sid = children[tag].pid
     for p in psutil.process_iter():
         try:
-            if (
-                os.getsid(p.pid) == sid
-                and p.status() != psutil.STATUS_ZOMBIE
-                and p.environ().get("SERVER_TOOL_RUN_ID") == env["SERVER_TOOL_RUN_ID"]
-            ):
+            if os.getsid(p.pid) == sid and p.status() != psutil.STATUS_ZOMBIE:
                 yield p
         except (psutil.Error, OSError):
             continue
@@ -221,20 +218,29 @@ def stop(tag):
 
 
 def kill_scheduler(rank, tag="node0"):
-    procs = [p for p in members(tag) if "sglang::scheduler" in " ".join(p.cmdline())]
-    if len(procs) > 1:
-        logs = (out / f"{tag}.log").read_text(errors="replace")
-        pids = set(
-            map(
-                int,
-                re.findall(
-                    rf" DP{rank}(?: TP[0-9]+ EP[0-9]+)? PID([0-9]+)\] Init parallel begin",
-                    logs,
-                ),
-            )
+    logs = (out / f"{tag}.log").read_text(errors="replace")
+    pids = set(
+        map(
+            int,
+            re.findall(
+                rf" DP{rank}(?: TP[0-9]+ EP[0-9]+)? PID([0-9]+)\] Init parallel begin",
+                logs,
+            ),
         )
-        procs = [p for p in procs if p.pid in pids]
-    gate("scheduler_target", len(procs) == 1, rank=rank, pids=[p.pid for p in procs])
+    )
+    owned = list(members(tag))
+    procs = [
+        p
+        for p in owned
+        if p.pid in pids and "sglang::scheduler" in " ".join(p.cmdline())
+    ]
+    gate(
+        "scheduler_target",
+        len(procs) == 1,
+        rank=rank,
+        sid=children[tag].pid,
+        candidates={p.pid: p.name() for p in owned if p.pid in pids},
+    )
     procs[0].kill()
 
 
@@ -426,6 +432,129 @@ def fixed(ids, removed):
     shrink(ids, removed)
 
 
+def scale(old, new):
+    q = requests.post(url + "/scale_elastic_ep", json={"new_ep_size": new}, timeout=65)
+    q.raise_for_status()
+    gate(
+        f"scale_{new}", (q.json()["old_ep_size"], q.json()["new_ep_size"]) == (old, new)
+    )
+    end = time.monotonic() + 275
+    while time.monotonic() < end:
+        q = requests.get(url + "/is_scaling_elastic_ep", timeout=16)
+        q.raise_for_status()
+        info = q.json()
+        record("scale.jsonl", **info)
+        if info["last_error"] or info["scale_phase"] == "failed":
+            raise RuntimeError(info)
+        if not info["is_scaling_elastic_ep"]:
+            phase = "serving_expanded" if old < new else "serving_shrunk"
+            gate(
+                "scale_completed",
+                info["effective_ep_size"] == new and info["scale_phase"] == phase,
+            )
+            wait(healthy(range(new)), seconds=30)
+            return
+        if old < new:
+            try:
+                requests.post(
+                    url + "/generate",
+                    json={
+                        "text": "The answer is",
+                        "routed_dp_rank": 0,
+                        "sampling_params": {"max_new_tokens": 3},
+                    },
+                    timeout=30,
+                ).raise_for_status()
+            except requests.Timeout:
+                pass
+        time.sleep(1)
+    raise TimeoutError(info)
+
+
+def growth(mode, backend):
+    joiner = start(2, 2, backend, "pause", nodes=2, elastic=True, join=True)
+    scale(2, 3)
+    probe("grown", [0, 1, 2])
+    if mode == "grow":
+        scale(3, 2)
+        gate("retiree_exit", joiner.wait(timeout=35) == 0)
+        probe("reduced", [0, 1])
+        pause([0, 1], {0: "unhealthy", 1: "unhealthy"}, "pause-reduced")
+        apply("retry", "retry-reduced")
+        wait(healthy([0, 1]), "retry-reduced")
+        probe("after-retry", [0, 1])
+    else:
+        kill_scheduler(2, "node2")
+        generate("trigger", 0, 503)
+        wait({0: "unhealthy", 1: "unhealthy", 2: "dead"})
+        apply("scale_down", "remove-joiner", removed_dp_ranks=[2])
+        wait({0: "healthy", 1: "healthy", 2: "dead"}, "remove-joiner")
+        probe("after-loss", [0, 1])
+        generate("removed", 2, 503)
+        round_robin("survivors", [0, 1])
+
+
+def node_loss(mode, n, backend, strategy):
+    live = [i for i in range(n) if i != 1]
+    if mode in ("idle", "native"):
+        stop("node1")
+    else:
+        kill_scheduler(1, "node1")
+    if mode == "idle":
+        wait({0: "healthy", 1: "unreachable"}, seconds=105)
+        pause([0], {0: "unhealthy", 1: "unreachable"}, "pause-survivor")
+    elif mode == "node":
+        wait({0: "healthy", 1: "dead"}, seconds=30)
+        generate("drive", 0, 503)
+        wait({0: "unhealthy", 1: "dead"})
+    elif strategy:
+        wait({**healthy(live), 1: "dead"}, seconds=35)
+    if strategy == "pause":
+        apply("scale_down", "remove", removed_dp_ranks=[1])
+        wait({0: "healthy", 1: "dead"}, "remove")
+    probe("degraded", live, graph=False)
+    round_robin("degraded", live)
+    if strategy:
+        generate("removed", 1, 503)
+    else:
+        q = requests.post(
+            url + "/generate", json={"text": "test", "routed_dp_rank": 1}, timeout=20
+        )
+        gate(
+            "native_inactive",
+            400 <= q.status_code < 600 and "not active" in q.text,
+            code=q.status_code,
+        )
+    if mode == "node":
+        return
+    replacement = start(1, n, backend, strategy, nodes=n, recover=True)
+
+    def joined():
+        return all(
+            "recover ranks [1] done"
+            in (out / f"node{i}.log").read_text(errors="replace")
+            for i in live
+        )
+
+    end = time.monotonic() + 265
+    while not joined() and time.monotonic() < end:
+        if replacement.poll() is not None:
+            raise RuntimeError("replacement exited")
+        if "Capture target decode CUDA graph end" in (
+            out / "replacement.log"
+        ).read_text(errors="replace"):
+            generate(f"drive-{time.monotonic_ns()}", 0, precision=False)
+        time.sleep(3)
+    gate("native_rejoin", joined())
+    generate("post-join", 0, precision=False)
+    if strategy:
+        result = wait(healthy(range(n)), seconds=45)
+        if strategy == "continue":
+            gate("no_recovery_command", not result.get("last_ft_request_id"))
+    probe("rejoined", range(n), graph=False, precision=False)
+    round_robin("rejoined", range(n), precision=False)
+
+
 def main(mode, backend):
     elastic = mode in ("grow", "grow-fault")
     n = (
@@ -469,9 +598,14 @@ def main(mode, backend):
     global baseline
     baseline = generate("baseline", 0)
     probe("before", ids, graph=nodes == 1)
-    if mode not in ("middle", "tail"):
+    if mode in ("middle", "tail"):
+        fixed(ids, 1 if mode == "middle" else 2)
+    elif elastic:
+        growth(mode, backend)
+    elif mode in ("continue", "native", "idle", "node"):
+        node_loss(mode, n, backend, strategy)
+    else:
         raise ValueError(mode)
-    fixed(ids, 1 if mode == "middle" else 2)
 
 
 if __name__ == "__main__":

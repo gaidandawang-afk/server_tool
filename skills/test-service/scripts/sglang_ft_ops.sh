@@ -803,6 +803,7 @@ matches = re.findall(r"HTTP_CODE:(\d+)", text)
 http_code = int(matches[-1]) if matches else None
 decoder = json.JSONDecoder()
 index = 0
+rid = None
 complete_final = False
 while index < len(text):
     start = text.find("{", index)
@@ -816,6 +817,8 @@ while index < len(text):
     if not isinstance(value, dict):
         continue
     meta = value.get("meta_info")
+    if isinstance(meta, dict):
+        rid = meta.get("id") or rid
     finish_reason = (
         meta.get("finish_reason") if isinstance(meta, dict) else value.get("finish_reason")
     )
@@ -836,6 +839,8 @@ forced = forced_raw == "true"
 contract = {
     "curl_rc": rc,
     "http_code": http_code,
+    "rid": rid,
+    "terminal": "client_cleanup" if forced else ("server_final" if complete_final else error_kind),
     "stream_process_finished": not forced,
     "normal_stream_end": rc == 0,
     "complete_final_response": complete_final,
@@ -845,6 +850,7 @@ contract = {
 }
 passed = (
     not forced
+    and bool(rid)
     and rc != 0
     and http_code == 200
     and not complete_final
@@ -1417,4 +1423,41 @@ PY
   else
     st_assert "precision_${sg_label}" false "first_${sg_token_limit}_output_ids" mismatch
   fi
+}
+
+sg_assert_no_recovery() {
+  local file="$1"
+  if python3 - "$file" <<'PY'
+import json, sys
+status = json.load(open(sys.argv[1]))
+sys.exit(int(any(status.get(k) for k in ("last_ft_request_id", "ft_state", "ft_error"))))
+PY
+  then st_assert no_recovery true absent absent
+  else st_assert no_recovery false absent "$file"; fi
+}
+
+sg_check_live_controls() {
+  local base="http://127.0.0.1:$1" live="$2" dir="$3"
+  curl -fsS --max-time 30 "$base/server_info" -o "$dir/server_info.json"
+  curl -fsS --max-time 30 -X POST "$base/flush_cache" -o "$dir/flush_cache.txt"
+  if python3 - "$dir/server_info.json" "$live" <<'PY'
+import json, sys
+rows = json.load(open(sys.argv[1]))["internal_states"]
+expected = set(map(int, sys.argv[2].split(",")))
+ids = {r.get("node_rank") for r in rows}
+ok = len(rows) == len(expected) and (len(ids) == 1 or ids == expected)
+sys.exit(int(not ok))
+PY
+  then st_assert control_replies true "$live" "$dir/server_info.json"
+  else st_assert control_replies false "$live" "$dir/server_info.json"; fi
+}
+
+sg_check_routed_dp() {
+  if python3 - "$1" "$2" <<'PY'
+import json, sys
+meta = json.load(open(sys.argv[1]))["meta_info"]
+sys.exit(int(meta.get("dp_rank") != int(sys.argv[2]) or not meta.get("finish_reason")))
+PY
+  then st_assert "routed_dp$2" true "$2" "$1"
+  else st_assert "routed_dp$2" false "$2" "$1"; fi
 }
