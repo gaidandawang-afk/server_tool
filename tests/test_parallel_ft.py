@@ -15,6 +15,7 @@ SCRIPTS = SKILL / "scripts"
 sys.path[:0] = [str(ROOT / "tools"), str(SCRIPTS)]
 try:
     from parallel import Resources, run_groups, validate
+    from ft_pressure import cadence
     from server_tool import Profile, ToolError
     from assert_output_ids import compare_generation
 finally:
@@ -81,6 +82,14 @@ class GroupTests(unittest.TestCase):
 
 
 class FTTests(unittest.TestCase):
+    def test_pressure_cannot_pass_on_queued_work_alone(self):
+        evenly_spaced = [dict(sent=i / 10) for i in range(401)]
+        self.assertTrue(cadence(evenly_spaced)[0])
+        # Same count and mean rate but a 19-second stall followed by a burst.
+        for row in evenly_spaced[10:200]:
+            row["sent"] = 20
+        self.assertFalse(cadence(evenly_spaced)[0])
+
     def test_completion_requires_current_id_and_state(self):
         ops = (SCRIPTS / "sglang_ft_ops.sh").read_text(encoding="utf-8")
         parser = (

@@ -1,137 +1,177 @@
-"""Keep round-robin and one companion workload active across a DP1 failure."""
+"""Drive both workloads on a fixed clock, independent of outstanding responses."""
 
+import asyncio
 import json
-import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 
-import requests
+
+def cadence(rows):
+    sent = sorted(r["sent"] for r in rows)
+    gaps = [b - a for a, b in zip(sent, sent[1:])]
+    gap, rate = max(gaps), (len(sent) - 1) / (sent[-1] - sent[0])
+    return gap <= 0.2 and abs(rate - 10) <= 0.1, gap, rate
+
+
+async def send(session, row):
+    import aiohttp
+
+    kind = row["kind"]
+    stream = kind == "stream"
+    options = dict(
+        trace_request_ctx=row,
+        timeout=aiohttp.ClientTimeout(
+            total=None, connect=5, sock_read=85 if stream else 65
+        ),
+    )
+    if kind == "health":
+        async with session.get("/health_generate", **options) as q:
+            row.update(code=q.status, terminal="health")
+            await q.read()
+        return
+    rid = row["client_id"]
+    row["rid"] = rid
+    body = dict(
+        text="The answer is",
+        rid=rid,
+        stream=stream,
+        sampling_params=dict(
+            temperature=0, ignore_eos=True, max_new_tokens=1024 if stream else 8
+        ),
+    )
+    if kind == "pin":
+        body["routed_dp_rank"] = 1
+    async with session.post("/generate", json=body, **options) as q:
+        row["code"] = q.status
+        if q.status != 200:
+            row.update(terminal="http_error", error=(await q.text())[:500])
+            if "DP rank 1 is unavailable." in row["error"]:
+                row["terminal"] = "send_failed"
+            return
+        if not stream:
+            meta = (await q.json())["meta_info"]
+            row.update(
+                dp=meta["dp_rank"],
+                terminal=meta["finish_reason"]["type"],
+                response_id=meta["id"],
+            )
+            return
+        async for data in q.content:
+            if data.strip() == b"data: [DONE]":
+                row["done"] = True
+                break
+            if not data.startswith(b"data: "):
+                continue
+            meta = json.loads(data[6:])["meta_info"]
+            if "dp" not in row and meta.get("completion_tokens", 0):
+                row.update(
+                    dp=meta["dp_rank"], response_id=meta["id"], first=time.time()
+                )
+            if "reason" in row:
+                raise AssertionError(f"token after terminal event for {rid}")
+            if meta["finish_reason"]:
+                row.update(
+                    terminal=meta["finish_reason"]["type"], reason=meta["finish_reason"]
+                )
+
+
+async def run(ft, extra):
+    import aiohttp
+
+    rows = []
+    tasks = []
+    phase = "before"
+    trace = aiohttp.TraceConfig()
+
+    async def sent(_, ctx, params):
+        ctx.trace_request_ctx.update(phase=phase, sent=time.time())
+
+    trace.on_request_headers_sent.append(sent)
+
+    async def request(kind, i):
+        row = dict(
+            client_id=f"{kind}-{i}", kind=kind, start=time.time(), terminal="incomplete"
+        )
+        rows.append(row)
+        try:
+            await send(session, row)
+        except aiohttp.SocketTimeoutError as exc:
+            row.update(terminal="timeout", error=str(exc))
+        except (aiohttp.ClientError, TimeoutError) as exc:
+            row.update(terminal="transport_error", error=str(exc))
+        finally:
+            ft.record("requests.jsonl", **row)
+
+    async def feed():
+        start = time.monotonic()
+        i = 0
+        while True:
+            for kind in ("rr", extra):
+                tasks.append(asyncio.create_task(request(kind, i)))
+            i += 1
+            await asyncio.sleep(max(0, start + i / 10 - time.monotonic()))
+
+    async with aiohttp.ClientSession(
+        base_url=ft.url, connector=aiohttp.TCPConnector(limit=0), trace_configs=[trace]
+    ) as session:
+        feeder = asyncio.create_task(feed())
+        try:
+            await asyncio.sleep(1)
+            streams = [asyncio.create_task(request("stream", i)) for i in range(40)]
+            tasks.extend(streams)
+            deadline = time.monotonic() + 45
+            while time.monotonic() < deadline:
+                routes = {
+                    r["rid"]: r["dp"]
+                    for r in rows
+                    if r["kind"] == "stream" and "dp" in r
+                }
+                if len(routes) == 40 or any(t.done() for t in streams):
+                    break
+                await asyncio.sleep(0.01)
+            ft.gate(
+                "streams_in_decode",
+                len(routes) == 40
+                and set(routes.values()) == {0, 1}
+                and not any(t.done() for t in streams),
+                routes=routes,
+            )
+            phase = "incident"
+            await asyncio.to_thread(ft.kill_scheduler, 1)
+            await asyncio.to_thread(ft.wait, {0: "unhealthy", 1: "dead"})
+            phase = "recovery"
+            await asyncio.to_thread(
+                ft.apply, "scale_down", "pressure", removed_dp_ranks=[1]
+            )
+            await asyncio.to_thread(ft.wait, {0: "healthy", 1: "dead"}, "pressure")
+            phase = "after"
+            await asyncio.sleep(3.2)
+        finally:
+            feeder.cancel()
+            await asyncio.gather(feeder, return_exceptions=True)
+            await asyncio.gather(*tasks)
+    return rows
 
 
 def pressure(ft, mode):
     extra = mode.removeprefix("pressure-")
-    stop = threading.Event()
-    active = {}
-    lock = threading.Lock()
-    futures = []
-    phase = "before"
-
-    def request(kind, i):
-        rid = f"{kind}-{i}"
-        stream = kind == "stream"
-        row = dict(client_id=rid, kind=kind, phase=phase, start=time.time())
-        try:
-            if kind == "health":
-                q = requests.get(ft.url + "/health_generate", timeout=(5, 65))
-                row.update(code=q.status_code, terminal="health")
-                return row
-            body = dict(
-                text="The answer is",
-                rid=rid,
-                stream=stream,
-                sampling_params=dict(
-                    temperature=0, ignore_eos=True, max_new_tokens=1024 if stream else 8
-                ),
-            )
-            if kind == "pin":
-                body["routed_dp_rank"] = 1
-            row["rid"] = rid
-            with requests.post(
-                ft.url + "/generate",
-                json=body,
-                stream=stream,
-                timeout=(5, 85 if stream else 65),
-            ) as q:
-                row["code"] = q.status_code
-                if q.status_code != 200:
-                    row.update(terminal="http_error", error=q.text[:500])
-                    if "DP rank 1 is unavailable." in q.text:
-                        row["terminal"] = "send_failed"
-                    return row
-                if not stream:
-                    meta = q.json()["meta_info"]
-                    row.update(
-                        dp=meta["dp_rank"],
-                        terminal=meta["finish_reason"]["type"],
-                        response_id=meta["id"],
-                    )
-                    return row
-                row["terminal"] = "incomplete"
-                for data in q.iter_lines(chunk_size=1):
-                    if data == b"data: [DONE]":
-                        row["done"] = True
-                        break
-                    if not data.startswith(b"data: "):
-                        continue
-                    meta = json.loads(data[6:])["meta_info"]
-                    if "dp" not in row and meta.get("completion_tokens", 0):
-                        row.update(
-                            dp=meta["dp_rank"],
-                            response_id=meta["id"],
-                            first=time.time(),
-                        )
-                        with lock:
-                            active[rid] = row["dp"]
-                    if meta["finish_reason"]:
-                        row.update(
-                            terminal=meta["finish_reason"]["type"],
-                            reason=meta["finish_reason"],
-                        )
-                    elif row["terminal"] != "incomplete":
-                        raise AssertionError(f"token after terminal event for {rid}")
-        except requests.RequestException as exc:
-            row["terminal"] = (
-                "timeout" if "read timed out" in str(exc).lower() else "transport_error"
-            )
-            row["error"] = str(exc)
-        finally:
-            with lock:
-                active.pop(rid, None)
-                ft.record("requests.jsonl", **row)
-        return row
-
-    def feed():
-        i = 0
-        start = time.monotonic()
-        while not stop.is_set():
-            for kind in ("rr", extra):
-                futures.append(pool.submit(request, kind, i))
-            i += 1
-            stop.wait(max(0, start + i / 10 - time.monotonic()))
-
-    with ThreadPoolExecutor(max_workers=128) as pool:
-        feeder = threading.Thread(target=feed)
-        feeder.start()
-        try:
-            for i in range(40):
-                futures.append(pool.submit(request, "stream", i))
-            deadline = time.monotonic() + 45
-            while len(active) < 40 and time.monotonic() < deadline:
-                time.sleep(0.02)
-            with lock:
-                ft.gate(
-                    "streams_in_decode",
-                    len(active) == 40 and set(active.values()) == {0, 1},
-                    routes=active.copy(),
-                )
-                phase = "incident"
-                ft.kill_scheduler(1)
-            ft.wait({0: "unhealthy", 1: "dead"})
-            phase = "recovery"
-            ft.apply("scale_down", "pressure", removed_dp_ranks=[1])
-            ft.wait({0: "healthy", 1: "dead"}, "pressure")
-            phase = "after"
-            time.sleep(3.2)
-        finally:
-            stop.set()
-            feeder.join()
-    rows = [f.result() for f in futures]
+    rows = asyncio.run(run(ft, extra))
+    ft.gate(
+        "request_transport",
+        all(
+            "sent" in r and r["terminal"] not in ("transport_error", "incomplete")
+            for r in rows
+        ),
+    )
     for kind, code in (("rr", 200), (extra, 503 if extra == "pin" else 200)):
         group = [r for r in rows if r["kind"] == kind]
         after = [r for r in group if r["phase"] == "after"]
+        steady, gap, rate = cadence(group)
         ft.gate(
             kind + "_continuous",
-            {r["phase"] for r in group} == {"before", "incident", "recovery", "after"},
+            {r["phase"] for r in group} == {"before", "incident", "recovery", "after"}
+            and steady,
+            max_interval=gap,
+            per_second=rate,
         )
         ft.gate(
             kind + "_after",
