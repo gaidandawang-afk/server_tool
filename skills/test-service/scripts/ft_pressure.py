@@ -159,12 +159,19 @@ def pressure(ft, mode):
         ),
     )
     failed = [r for r in rows if r["terminal"] == "send_failed"]
-    ft.gate(
-        "dispatch_errors",
-        all(r["code"] == 503 for r in failed),
-        count=len(failed),
+    if failed:
+        ft.gate(
+            "dispatch_errors", all(r["code"] == 503 for r in failed), count=len(failed)
+        )
+    ft.record(
+        "coverage.jsonl",
+        dispatch_rejections=len(failed),
         short_unattributed_timeouts=sum(
             r["kind"] in ("pin", "rr") and r["terminal"] == "timeout" for r in rows
         ),
+    )
+    ft.gate(
+        "request_ids",
+        all(r["rid"] == r["response_id"] for r in rows if "response_id" in r),
     )
     ft.probe("final", [0], graph=False)

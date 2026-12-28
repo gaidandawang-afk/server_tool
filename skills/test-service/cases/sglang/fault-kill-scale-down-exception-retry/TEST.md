@@ -2,7 +2,7 @@
 
 ## Applicability
 
-- Source branches: `fault-tolerance-fix` and `codex/dev/ft-nohca` with MLP membership-loss self-pause; revalidate the selected HEAD
+- Source branches: `fault-tolerance-fix` and `codex/dev/ft-nohca` with FT v1 pause and retry; revalidate the selected HEAD
 - TP=4, DP=4, EP=4 on the four profile-selected GPUs
 - Fault tolerance strategy: `pause`
 - Repetition: one bounded cold run for branch usability
@@ -20,7 +20,7 @@ the injector must not strand DP2/3 inside a collective.
 ## Ordered phases and barriers
 
 1. Verify provenance, reach four healthy schedulers, and complete a registered DP0 baseline.
-2. Kill DP1, require MLP membership-loss self-pause at `unhealthy,dead,unhealthy,unhealthy`,
+2. Kill DP1, drive a DP0 forward and require self-pause at `unhealthy,dead,unhealthy,unhealthy`,
    prove admission returns HTTP 503, then
    submit `scale_down([1])`, require HTTP 202 with the matching request ID, and poll until the
    full engine topology commits.

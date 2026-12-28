@@ -40,7 +40,7 @@ def gate(label, ok, **fields):
         raise AssertionError(label)
 
 
-def check_environment(n):
+def check_environment(n, backend):
     gate("gpu_count", len(env["GPU_IDS"].split(",")) >= n)
     gate("ports", int(env["PORT_COUNT"]) >= 12)
     for idx in (0, 1, 2, 4, 11):
@@ -56,7 +56,8 @@ def check_environment(n):
         ),
         ("sgl_kernel", "sglang-kernel", "SGLANG_KERNEL_ROOT", "SGLANG_KERNEL_VERSION"),
     ]:
-        path = Path(importlib.import_module(module).__file__).resolve()
+        package_module = importlib.import_module(module)
+        path = Path(package_module.__file__).resolve()
         actual = importlib.metadata.version(package) if package else None
         gate(
             module,
@@ -65,6 +66,12 @@ def check_environment(n):
             path=str(path),
             version=actual,
         )
+        if module == "sgl_kernel":
+            symbol = env.get("SGLANG_KERNEL_REQUIRED_SYMBOL") or "rmsnorm"
+            gate("kernel_symbol", hasattr(package_module, symbol), symbol=symbol)
+    if backend == "nixl":
+        version = importlib.metadata.version("nixl")
+        gate("nixl", version == "1.5.0", version=version)
 
 
 def start(
@@ -541,7 +548,16 @@ def node_loss(mode, n, backend, strategy):
     if strategy == "pause":
         apply("scale_down", "remove", removed_dp_ranks=[1])
         wait({0: "healthy", 1: "dead"}, "remove")
-    probe("degraded", live, graph=False)
+    for i in live:
+        generate(f"degraded-dp{i}", i)
+    if strategy:
+        controls("degraded", live, None)
+    if mode in ("native", "continue"):
+        gate(
+            "native_eplb",
+            "EPLB due to rank faults"
+            in (out / "node0.log").read_text(errors="replace"),
+        )
     round_robin("degraded", live)
     if strategy:
         generate("removed", 1, 503)
@@ -556,6 +572,8 @@ def node_loss(mode, n, backend, strategy):
         )
     if mode == "node":
         return
+    if mode == "continue":
+        gate("degraded_no_command", not status().get("last_ft_request_id"))
     replacement = start(1, n, backend, strategy, nodes=n, recover=True)
 
     def joined():
@@ -593,7 +611,7 @@ def main(mode, backend):
     )
     nodes = n if mode in ("continue", "native", "idle", "node") else 1
     strategy = {"continue": "continue", "native": None}.get(mode, "pause")
-    check_environment(3 if elastic else n)
+    check_environment(3 if elastic else n, backend)
     for i in range(nodes):
         start(
             i,

@@ -18,7 +18,19 @@ def inspect(profile):
     with Remote(profile) as remote:
         devices = require_idle_profile_gpus(remote, profile)
         _, network, _ = remote.run(
-            "cat /proc/sys/kernel/random/boot_id; readlink /proc/self/ns/net"
+            f"""set -e
+cat /proc/sys/kernel/random/boot_id
+readlink /proc/self/ns/net
+python3 - <<'PY'
+import socket
+for port in range({_ports(profile).start}, {_ports(profile).stop}):
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(("", port))
+        except OSError as exc:
+            raise SystemExit(f"TCP port {{port}} unavailable: {{exc}}")
+PY"""
         )
     return Resources(network.strip(), frozenset(g["uuid"] for g in devices))
 

@@ -1,7 +1,6 @@
 # Kill, self-pause, and whole-DP scale-down
 
-Validate `codex/debug/ft-nohca-scale-timeouts` (derived from `codex/dev/ft-nohca`,
-with the local MLP membership-loss pause fix) with the kernel and Mooncake roots selected by the
+Validate `codex/dev/ft-nohca` and compatible FT v1 branches with the kernel and Mooncake roots selected by the
 task profile. Run cold twice for stability
 campaigns; one cold run is sufficient for a branch-usability validation round.
 
