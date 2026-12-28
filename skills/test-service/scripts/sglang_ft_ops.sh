@@ -996,8 +996,10 @@ if request_id and reported_request_id != request_id:
     print(f"pending_request_id={reported_request_id};states={states}")
     raise SystemExit(0)
 error = data.get("ft_error") if request_id else None
-if error:
+if request_id and (error or data.get("ft_state") == "failed"):
     print(f"error\t{error};states={states}")
+elif request_id and "ft_state" in data:
+    print(f"pending_state={data['ft_state']};states={states}")
 else:
     print(states)
 PY
@@ -1133,7 +1135,7 @@ if data.get("schema_version") != 1 or data.get("total_engines") != len(engines):
     raise SystemExit("invalid fault-tolerance status schema")
 states = ",".join(f"{item['id']}={item['status']}" for item in engines)
 reported_request_id = data.get("last_ft_request_id")
-error = data.get("ft_error")
+error = data.get("ft_error") if data.get("ft_state") == "failed" else None
 print(f"request_id={reported_request_id},ft_error={error},states={states}")
 PY
 )"
